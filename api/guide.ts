@@ -78,19 +78,21 @@ export async function POST(req: Request) {
   try {
     const r = await fetch(`${base}/chat/completions`, {
       method: "POST", signal: AbortSignal.timeout(14_000),
-      headers: { authorization: `Bearer ${env.ORBIO_API_KEY}`, "content-type": "application/json" },
+      headers: { authorization: `Bearer ${env.ORBIO_API_KEY.trim()}`, "content-type": "application/json" },
       body: JSON.stringify({ model, max_tokens: 220, temperature: 0.4, messages: [{ role: "system", content: SYSTEM }, { role: "user", content: `${brief(a, list)}\n\n${ask}` }] }),
     });
-    if (!r.ok) throw new Error(`gateway answered ${r.status}`);
+    if (!r.ok) { console.error("gateway:", r.status, (await r.text()).slice(0, 300)); throw new Error(`gateway ${r.status}`); }
     const said = read((await r.json()).choices?.[0]?.message?.content);
     if (!said) throw new Error("unreadable answer");
     const to = list.find((o) => CITIES[o.to].id === said.pick)?.to ?? null;
     if (a.mode === "fly" && to === null) throw new Error("picked a route that isn't open");
     return say(req, { reply: said.reply, pick: to, by: "ai" });
   } catch (e) {
-    console.error("guide:", (e as Error).message);
-    if (a.mode === "ask") return say(req, { error: "The line to Passepartout is down. Try again in a moment." }, 502);
+    // A short reason, never the gateway's own words or anything about the key.
+    const m = (e as Error).message, why = /^(gateway \d+|unreadable answer|picked a route)/.test(m) ? m : (e as Error).name;
+    console.error("guide:", m);
+    if (a.mode === "ask") return say(req, { error: "The line to Passepartout is down. Try again in a moment.", why }, 502);
     const p = decide(a.day, a.city, a.at);
-    return say(req, { reply: p ? `The line is poor, so I'm going by the timetable: ${CITIES[p.to].name}.` : "I'll wait for a better hour.", pick: p?.to ?? null, by: "rules" });
+    return say(req, { reply: p ? `The line is poor, so I'm going by the timetable: ${CITIES[p.to].name}.` : "I'll wait for a better hour.", pick: p?.to ?? null, by: "rules", why });
   }
 }

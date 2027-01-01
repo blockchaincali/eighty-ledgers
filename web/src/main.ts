@@ -38,7 +38,7 @@ const PILOT = "Passepartout";
 const isPilot = (name: string) => name.trim().toLowerCase() === PILOT.toLowerCase();
 // Only the Vercel site runs the function behind him. The GitHub Pages copy calls across to it.
 const GUIDE = `${location.hostname.endsWith("github.io") ? "https://eighty-ledgers.vercel.app" : ""}/api/guide`;
-interface Advice { reply: string; pick: number | null }
+interface Advice { reply: string; pick: number | null; by?: string }
 async function guide(body: { mode: "ask" | "fly"; day: number; at: number; city: number; worth: number; path: number[]; question?: string }): Promise<Advice> {
   const r = await fetch(GUIDE, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(18_000) });
   const j = await r.json().catch(() => ({}));
@@ -46,7 +46,7 @@ async function guide(body: { mode: "ask" | "fly"; day: number; at: number; city:
   return j;
 }
 const troubled = (e: unknown) => ((e as Error).name === "Error" ? (e as Error).message : "The line to Passepartout is down. Try again in a moment.");
-void fetch(GUIDE).then((r) => r.json()).then((j) => { if (j.on) document.querySelectorAll<HTMLElement>("[data-guide]").forEach((e) => { e.hidden = false; }); }).catch(() => { /* the game works without him */ });
+void fetch(GUIDE).then((r) => r.json()).then((j) => { if (j.on) document.querySelectorAll<HTMLElement>("[data-guide]").forEach((e) => { e.hidden = false; }); if (j.on && location.hash === "#/guide") $("guide").scrollIntoView(); }).catch(() => { /* the game works without him */ });
 
 // ------------------------------------------------------------------ the scrolling map
 // Scrolling flies a real trip from the board: close on London at first, a little further out with
@@ -217,7 +217,7 @@ async function pilot() {
   thinking = false;
   if (!auto || run !== trip) return;
   tell(a.reply, false, 9000);
-  if (a.pick != null) { tip = { leg: trip.path.length, to: a.pick }; choose(a.pick, true); }
+  if (a.pick != null) { tip = a.by === "ai" ? { leg: trip.path.length, to: a.pick } : null; choose(a.pick, true); }
 }
 
 function render() {
@@ -226,9 +226,9 @@ function render() {
   const moving = !go && run.path.length > 1;
   $("purse").textContent = money(run.purse, city);
   const worth = inPounds(run.purse, city), gain = Number(worth - 200_000_000_000n) / 2_000_000_000;
-  $("worth").textContent = city === HOME ? engine?.live ? "GBP80, a Stellar test asset in your own account" : "Your whole fortune, in pounds" : `Worth ${money(worth, HOME, true)} at base rates, ${gain >= 0 ? "up" : "down"} ${Math.abs(gain).toFixed(1)}%`;
+  $("worth").textContent = city === HOME ? engine?.live ? `GBP80, a Stellar test asset in ${auto ? "his" : "your"} own account` : "Your whole fortune, in pounds" : `Worth ${money(worth, HOME, true)} at base rates, ${gain >= 0 ? "up" : "down"} ${Math.abs(gain).toFixed(1)}%`;
   const held = $<HTMLAnchorElement>("held"); held.hidden = !engine?.live;
-  held.textContent = `See your ${assetCode(CITIES[city])} on Stellar`;
+  held.textContent = `See ${auto ? "his" : "your"} ${assetCode(CITIES[city])} on Stellar`;
   const left = LIMIT - t, turn = SPELL - (at % SPELL);
   $("left").textContent = `${plural(Math.max(0, left), "ledger")} left, about ${about(Math.max(0, left))}. ${moving ? `Landing in ${CITIES[city].name} in ${plural(Math.max(1, run.arrives - ledger), "ledger")}.` : `Rates change in ${plural(turn, "ledger")}.`}`;
   $("dep-title").textContent = moving ? `Next from ${CITIES[city].name}: pick now, leave on landing` : `Departures from ${CITIES[city].name}`;
@@ -266,7 +266,7 @@ function render() {
     if (t + (go ? 1 : 0) + LEDGERS_HOME[city] > LIMIT || (list.length > 0 && list.every((o) => o.doomed))) tell(`Stranded. Even the quickest way home from ${CITIES[city].name} lands after ledger 80. Start again and head for home sooner.`, true);
     else if (landed !== run.path.length && go) {
       landed = run.path.length;
-      if (run.path.length === 1) tell("Pick a city. Your money swaps into its currency and you fly there. The clock is running.");
+      if (run.path.length === 1) tell(auto ? "One moment, I'm reading the board." : "Pick a city. Your money swaps into its currency and you fly there. The clock is running.");
       else if (!booked) { const best = list.filter((o) => o.bps !== STORM && !o.doomed).sort((a, b) => b.bps - a.bps)[0]; tell(`Landed in ${CITIES[city].name}. ${best ? `The best rate out right now is ${CITIES[best.r.to].name} at ${percent(best.bps)}.` : "Every route out is closed. Wait for the weather to change."}`); }
     }
   }
