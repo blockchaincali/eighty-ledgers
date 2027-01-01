@@ -42,7 +42,7 @@ interface Advice { reply: string; pick: number | null; by?: string }
 async function guide(body: { mode: "ask" | "fly"; day: number; at: number; city: number; worth: number; path: number[]; question?: string }): Promise<Advice> {
   const r = await fetch(GUIDE, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(18_000) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok || typeof j.reply !== "string") throw new Error(j.error || "The line to Passepartout is down. Try again in a moment.");
+  if (!r.ok || typeof j.reply !== "string") throw new Error(`${j.error || "The line to Passepartout is down. Try again in a moment."}${j.why ? ` (${j.why})` : ""}`);
   return j;
 }
 const troubled = (e: unknown) => ((e as Error).name === "Error" ? (e as Error).message : "The line to Passepartout is down. Try again in a moment.");

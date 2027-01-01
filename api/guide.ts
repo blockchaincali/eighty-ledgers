@@ -79,7 +79,7 @@ export async function POST(req: Request) {
     const r = await fetch(`${base}/chat/completions`, {
       method: "POST", signal: AbortSignal.timeout(14_000),
       headers: { authorization: `Bearer ${env.ORBIO_API_KEY.trim()}`, "content-type": "application/json" },
-      body: JSON.stringify({ model, max_tokens: 220, temperature: 0.4, messages: [{ role: "system", content: SYSTEM }, { role: "user", content: `${brief(a, list)}\n\n${ask}` }] }),
+      body: JSON.stringify({ model, max_tokens: 400, messages: [{ role: "system", content: SYSTEM }, { role: "user", content: `${brief(a, list)}\n\n${ask}` }] }),
     });
     if (!r.ok) { console.error("gateway:", r.status, (await r.text()).slice(0, 300)); throw new Error(`gateway ${r.status}`); }
     const said = read((await r.json()).choices?.[0]?.message?.content);
