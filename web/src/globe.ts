@@ -179,7 +179,7 @@ export class Globe {
         const free = ([l, m]: [number, number]) => l > 2 && l + bw < this.w - 2 && taken.every(([a, b, c2, d]) => l > c2 || l + bw < a || m - bh / 2 > d || m + bh / 2 < b);
         const spot = spots.find(free);
         if (!spot && offer == null) return;
-        const [bx, by] = spot ?? spots[0];
+        const [bx, by] = spot ?? spots.find(([l]) => l > 2 && l + bw < this.w - 2) ?? spots[1];
         taken.push([bx - 2, by - bh / 2 - 1, bx + bw + 2, by + bh / 2 + 1]);
         ctx.fillStyle = on ? RED : INK; ctx.beginPath(); ctx.roundRect(bx, by - bh / 2, bw, bh, 4); ctx.fill();
         ctx.fillStyle = on ? "#fff" : offer != null && offer !== STORM ? SUN : PAPER; ctx.textBaseline = "middle"; ctx.textAlign = "left";

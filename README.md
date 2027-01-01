@@ -79,7 +79,7 @@ To deploy your own: run `stellar contract build` in `contracts/`, then `npm run 
 ## Honest limits
 
 - **The weather can be worked out in advance.** It is a public function, so a program can find the day's perfect trip. The site shows a player only the next forecast, and shows the perfect total after the trip. Boards are for fun and carry no prize.
-- **"House bot" is ours.** It plays once a day, and after each deployment, so the board has a score to beat. It uses only what a player can see.
+- **"House bot" is ours.** It plays once a day, and after each new contract, so the board has a score to beat. It uses only what a player can see. "House test" is also ours, from checking the live site.
 - **Names aren't unique.** Each line on the board belongs to an address; anyone can choose any name.
 - **Base exchange rates are a snapshot** from 1 January 2027 ([source](https://open.er-api.com/v6/latest/USD)), fixed in the contract. Premiums and storms are invented.
 - **Testnet resets** from time to time, which clears boards and passports until the contract is deployed again.

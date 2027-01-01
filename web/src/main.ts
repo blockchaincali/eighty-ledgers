@@ -4,7 +4,7 @@ import "@fontsource/spline-sans-mono/latin-400.css";
 import "@fontsource/spline-sans-mono/latin-500.css";
 import "@fontsource/spline-sans-mono/latin-600.css";
 import "./style.css";
-import { GameError, RehearsalEngine, today, type Engine, type Entry, type Receipt, type Run } from "./engine";
+import { GameError, RehearsalEngine, STORMY, today, type Engine, type Entry, type Receipt, type Run } from "./engine";
 import { Globe, INK, PAPER, RED, SUN, type Scene } from "./globe";
 import { postcard } from "./postcard";
 import { CITIES, HOME, assetCode, LEDGERS_HOME, LIMIT, ROUTES, SPELL, STORM, convert, inPounds, money, percent, perfectTrip, routesFrom, spellAt, validName, weather } from "./rules";
@@ -131,7 +131,6 @@ function offers() {
 let telegram = "";
 function tell(text: string, bad = false) { if (text === telegram) return; telegram = text; $("telegram").classList.toggle("bad", bad); type($("telegram"), text); }
 
-let lastRows = "";
 function render() {
   if (!run || run.finished) return;
   const t = elapsed(), at = applies(), city = here(), go = arrived();
@@ -146,23 +145,29 @@ function render() {
   $("dep-title").textContent = moving ? `Next from ${CITIES[city].name}: pick now, leave on landing` : `Departures from ${CITIES[city].name}`;
   $("trail").textContent = run.path.map((c) => CITIES[c].id).join(" ");
 
-  const list = offers(), key = JSON.stringify([city, moving, sending, booked?.to, list.map((o) => [o.bps, o.next, o.lands])]);
-  if (key !== lastRows) {
-    lastRows = key;
-    const active = (document.activeElement as HTMLElement)?.dataset?.to;
-    $("dep").replaceChildren(...list.map((o) => {
-      const li = el("li"), b = el("button", booked?.to === o.r.to ? "booked" : "") as HTMLButtonElement, storm = o.bps === STORM;
-      b.type = "button"; b.dataset.to = String(o.r.to); b.disabled = sending || o.doomed || (storm && !moving);
-      const rate = el("span", `rate ${storm || o.bps < 0 ? "poor" : "good"}`, storm ? "Closed" : percent(o.bps));
-      const info = el("small", "", `${CITIES[o.r.to].ccy} · ${plural(o.r.ledgers, "ledger")}, lands on ${o.lands}`);
-      const note = o.doomed ? el("small", "warn", "No way home in time") : el("small", o.tight ? "warn" : "", `${o.tight ? "Tight. " : ""}then ${o.next === STORM ? "closed" : percent(o.next)}`);
-      b.append(el("span", "city", CITIES[o.r.to].name), rate, info, note);
-      b.onclick = () => choose(o.r.to);
-      b.onmouseenter = b.onfocus = () => { focus = o.r.to; }; b.onmouseleave = b.onblur = () => { focus = null; };
+  const list = offers(), box = $("dep");
+  // The same buttons stay in place while their numbers change, so a click is never lost to an update.
+  const ids = `${run.path.length}:${list.map((o) => o.r.to)}`;
+  if (box.dataset.ids !== ids) {
+    box.dataset.ids = ids;
+    box.replaceChildren(...list.map(({ r }) => {
+      const li = el("li"), b = el("button") as HTMLButtonElement;
+      b.type = "button"; b.append(el("span", "city", CITIES[r.to].name), el("span"), el("small"), el("small"));
+      b.onclick = () => choose(r.to);
+      b.onmouseenter = b.onfocus = () => { focus = r.to; }; b.onmouseleave = b.onblur = () => { focus = null; };
       li.append(b); return li;
     }));
-    if (active) $("dep").querySelector<HTMLElement>(`[data-to="${active}"]`)?.focus();
   }
+  const put = (e: Element, cls: string, text: string) => { if (e.className !== cls) e.className = cls; if (e.textContent !== text) e.textContent = text; };
+  box.querySelectorAll("button").forEach((b, i) => {
+    const o = list[i], storm = o.bps === STORM, [, rate, info, note] = b.children;
+    b.className = booked?.to === o.r.to ? "booked" : "";
+    b.disabled = sending || o.doomed || (storm && !moving);
+    put(rate, `rate ${storm || o.bps < 0 ? "poor" : "good"}`, storm ? "Closed" : percent(o.bps));
+    put(info, "", `${CITIES[o.r.to].ccy} · ${plural(o.r.ledgers, "ledger")}, lands on ${o.lands}`);
+    if (o.doomed) put(note, "warn", "No way home in time");
+    else put(note, o.tight ? "warn" : "", `${o.tight ? "Tight. " : ""}then ${o.next === STORM ? "closed" : percent(o.next)}`);
+  });
 
   if (!sending) {
     if (t + (go ? 1 : 0) + LEDGERS_HOME[city] > LIMIT || (list.length > 0 && list.every((o) => o.doomed))) tell(`Stranded. Even the quickest way home from ${CITIES[city].name} lands after ledger 80. Start again and head for home sooner.`, true);
@@ -179,7 +184,7 @@ function choose(to: number) {
   const o = offers().find((x) => x.r.to === to); if (!o || o.doomed) return;
   if (arrived()) { if (o.bps !== STORM) void hop(to, o.out); return; }
   if (booked?.to === to) { booked = null; tell("Booking cancelled. Pick another route."); }
-  else { booked = { to, quote: o.out }; tell(o.bps === STORM ? `Booked for ${CITIES[to].name}. It's stormy there now, so you'll leave if it clears.` : `Booked for ${CITIES[to].name}. You'll leave the moment you land, unless the rate gets worse.`); }
+  else { booked = { to, quote: o.out }; tell(o.bps === STORM ? `Booked for ${CITIES[to].name}. It's stormy there now, so you'll leave if it clears.` : spellAt(applies()) !== spellAt(applies() + 1) ? `Booked for ${CITIES[to].name}, but it will be close: rates change just as you land.` : `Booked for ${CITIES[to].name}. You'll leave the moment you land, unless the rate gets worse.`); }
   render();
 }
 
@@ -197,10 +202,15 @@ async function hop(to: number, minOut: bigint) {
     tell(`Off to ${CITIES[to].name} with ${money(run.purse, to)}. Choose your next stop while you travel.`);
   } catch (e) {
     sending = false; landed = run.path.length;
-    tell(e instanceof GameError ? e.message : "That didn't go through. Try again.", true);
+    await tickLedger();
+    const now = offers().find((o) => o.r.to === to);
+    tell(e instanceof GameError && e.kind === "slippage" && now?.bps === STORM ? STORMY : e instanceof GameError ? e.message : "That didn't go through. Try again.", true);
   }
   render();
 }
+
+/** Catch up with the newest ledger before describing what went wrong. */
+async function tickLedger() { try { const n = await engine!.ledger(); if (n > ledger) { ledger = n; ledgerAt = performance.now(); } } catch { /* the clock will catch up */ } }
 
 async function begin(live: boolean, name: string) {
   const note = $("note"), buttons = document.querySelectorAll<HTMLButtonElement>(".go, #rehearse");
@@ -219,7 +229,7 @@ async function begin(live: boolean, name: string) {
 }
 
 function enter(r: Run) {
-  run = r; landed = -1; lastRows = ""; telegram = ""; booked = null; focus = null; legFrom = r.start;
+  run = r; landed = -1; delete $("dep").dataset.ids; telegram = ""; booked = null; focus = null; legFrom = r.start;
   $("mode").textContent = engine!.live ? "Live on Stellar testnet" : "Rehearsal, not recorded";
   void chain.then((c) => { if (engine?.address) $<HTMLAnchorElement>("held").href = `${c.EXPLORER}/account/${engine.address}`; });
   if (location.hash !== "#/play") location.hash = "#/play"; else show();
@@ -228,7 +238,7 @@ function enter(r: Run) {
 
 async function finish() {
   const r = run!, ledgers = r.arrives - r.start, live = engine!.live;
-  $("dep").replaceChildren(); $("dep-title").textContent = "Homeward bound"; $("purse").textContent = money(r.purse, HOME); $("worth").textContent = "All back in pounds"; $("left").textContent = `London on ledger ${ledgers}.`; $("trail").textContent = r.path.map((c) => CITIES[c].id).join(" ");
+  $("dep").replaceChildren(); delete $("dep").dataset.ids; $("dep-title").textContent = "Homeward bound"; $("purse").textContent = money(r.purse, HOME); $("worth").textContent = "All back in pounds"; $("left").textContent = `London on ledger ${ledgers}.`; $("trail").textContent = r.path.map((c) => CITIES[c].id).join(" ");
   tell(live ? "London sighted. The contract has recorded your time and your fortune." : "London sighted. Just in time for tea.");
   homeward = performance.now();
   await new Promise((d) => setTimeout(d, still.matches ? 300 : 3200));
