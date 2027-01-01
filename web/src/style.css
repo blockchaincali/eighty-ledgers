@@ -87,9 +87,9 @@ body.playing { overflow: hidden; } body.playing nav { display: none; } body.play
 .departures { margin-top: 20px; } .departures h2 { font: 750 20px/1.2 var(--body); letter-spacing: 0; }
 #dep { list-style: none; padding: 0; margin: 10px 0 0; border-top: 1px solid var(--line); }
 #dep button { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 12px 10px; min-height: 64px; }
-#dep button:not(:disabled):hover, #dep button.on { background: rgba(248, 197, 55, .13); } #dep button.booked { background: var(--sun); color: var(--ink); }
+#dep button:not(:disabled):hover, #dep button.on { background: rgba(248, 197, 55, .13); } #dep button.booked, #dep button.booked:not(:disabled):hover { background: var(--sun); color: var(--ink); }
 #dep .city { font-weight: 750; font-size: 19px; line-height: 1.25; } #dep .rate { font: 600 21px/1.2 var(--mono); text-align: right; }
-#dep .good { color: #7fe0a5; } #dep .poor { color: #ff9a8a; } #dep .booked span { color: var(--ink) !important; }
+#dep .good { color: #7fe0a5; } #dep .poor { color: #ff9a8a; } #dep .booked span, #dep .booked small { color: var(--ink) !important; }
 #dep small { font-size: 14.5px; line-height: 1.4; color: var(--board-soft); } #dep small:last-child { text-align: right; } #dep button:disabled { opacity: .55; cursor: not-allowed; } #dep .warn { color: var(--sun); font-weight: 650; }
 .trail { font: 500 14px/1.6 var(--mono); color: var(--board-soft); margin-top: 16px; }
 .desk-foot { margin-top: auto; padding-top: 12px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 15px; color: var(--board-soft); }

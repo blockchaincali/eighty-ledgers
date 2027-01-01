@@ -18,17 +18,29 @@ Built for Stellar Hacks: Full Orbit, 1 January 2027.
 
 **Rehearse** plays the same rules in the browser with no network, and is never recorded.
 
+![One leg: burn one currency, check, mint the next](docs/one-leg.png)
+
 ## Why it needs Stellar
 
 - **The ledger is the clock.** A five-second ledger is what makes a real-time race possible when every move is a transaction. The contract counts ledgers, so nobody can pause, hurry or claim a time they didn't make.
 - **The money is made of Stellar assets.** Each currency (GBP80, JPY80, BRL80 and so on) is its own issued asset with trustlines and a Stellar Asset Contract. A leg burns one and mints the next in the player's account, in the same transaction that checks the clock and the weather.
 - **Swaps behave like path payments.** `hop` takes `min_out`, the least the player will accept. If the rate changes between the quote and the ledger, the swap fails and the money stays put. That is the lesson most people never see when they send money abroad.
-- **Fees are small enough to play with.** A trip is about ten transactions. The result screen adds up what they cost.
+- **Fees are small enough to play with.** A trip is about ten transactions. The result screen adds up what they cost: the nine-swap trip below paid 0.0207 test XLM in all.
 - The home page shows **live quotes from Stellar's main network** for the same idea with real assets: USDC to EURC, ARS and BRL.
 
 ## Who it's for
 
 People meeting Stellar for the first time. In seven minutes a player makes about ten cross-currency payments, watches each one settle and sees why a minimum payout matters when rates move. Wallets, anchors and teachers can use it as a first lesson. Sponsored cities and private boards for classes and events are ideas for later; neither exists yet.
+
+## See it on Stellar
+
+| What | Testnet |
+| --- | --- |
+| The contract | [`CBXDZ6J5…J4FL`](https://stellar.expert/explorer/testnet/contract/CBXDZ6J5Y4U5RAZS473SQSU7WJCJSBZW4LUWQCUSQFLAY4UCZ2ZJJ4FL) |
+| The issuer of all 17 currencies, locked | [`GC7XHWRF…2INN`](https://stellar.expert/explorer/testnet/account/GC7XHWRFG7QP4R3ARSS7KIGRO726UOU3FVSKM5D6HNJCYX4H6KRC2INN) |
+| The transaction that locked it | [`31d499e3…e27a`](https://stellar.expert/explorer/testnet/tx/31d499e37cdf375622b308df678f4954987f0942bec3c6b6200bb2dfd696e27a) |
+| A whole trip from the live site: 9 swaps, home on ledger 54 with £29,433 | [`GBGVWAQQ…NNI3`](https://stellar.expert/explorer/testnet/account/GBGVWAQQEFJNIVGIQBFL7ONTNTZGBOZ6A7HDB5WKW6KOQ7NX454ZNNI3) |
+| The house bot leaving London, then Istanbul, and coming home on ledger 70 with £31,388 | [`d36f5251…b970`](https://stellar.expert/explorer/testnet/tx/d36f52515bc5714e450e80ff68ef5fb224f0d12768fd02c92c76dfe6ff16b970) · [`adc44a0f…1234`](https://stellar.expert/explorer/testnet/tx/adc44a0fdbc7399ffa83dbb9f053733829bf1694ca2d00c6d2320d3f7c431234) · [`0fccd567…c3c0`](https://stellar.expert/explorer/testnet/tx/0fccd567e588c7c2d136e0fc1a9c47151ea5de590a82ae17c958713d6896c3c0) |
 
 ## The contract
 

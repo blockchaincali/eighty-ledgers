@@ -175,7 +175,7 @@ export class Globe {
         ctx.font = `700 ${Math.round(12.5 * k)}px Archivo Variable, sans-serif`;
         const bw = ctx.measureText(text + extra).width + 12 * k, bh = 21 * k;
         // Right of the dot if there's room, otherwise left, below or above.
-        const spots: [number, number][] = [[x + size + 5, y], [x - size - 5 - bw, y], [x + size + 2, y + bh], [x + size + 2, y - bh], [x - size - 2 - bw, y + bh], [x - size - 2 - bw, y - bh]];
+        const spots: [number, number][] = [[x + size + 5, y], [x - size - 5 - bw, y], [x + size + 2, y + bh], [x + size + 2, y - bh], [x - size - 2 - bw, y + bh], [x - size - 2 - bw, y - bh], [x - bw / 2, y + 2 * bh], [x - bw * 0.8, y + 2 * bh], [x - bw * 0.8, y - 2 * bh], [x - bw * 0.8, y + 3 * bh]];
         const free = ([l, m]: [number, number]) => l > 2 && l + bw < this.w - 2 && taken.every(([a, b, c2, d]) => l > c2 || l + bw < a || m - bh / 2 > d || m + bh / 2 < b);
         const spot = spots.find(free);
         if (!spot && offer == null) return;
