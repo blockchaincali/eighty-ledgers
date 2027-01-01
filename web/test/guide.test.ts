@@ -34,4 +34,6 @@ describe("Passepartout", () => {
   });
   test("is off without a key", async () => { vi.stubEnv("ORBIO_API_KEY", ""); expect((await send(at)).status).toBe(503); });
   test("reads JSON wrapped in prose", () => expect(read('Sure: {"reply":"Hi","pick":null}')).toEqual({ reply: "Hi", pick: null }));
+  test("reads a list of parts, and JSON with line breaks inside", () => expect(read([{ type: "text", text: '{"reply":"Go\neast","pick":"ist"}' }])).toEqual({ reply: "Go east", pick: "IST" }));
+  test("an answer cut off halfway is not shown", () => expect(read('{"reply":"Go ea')).toBeNull());
 });

@@ -54,9 +54,16 @@ Voice: warm, quick, a little dry. Plain words. No emoji, no markdown, no exclama
 Use only the facts given. Never invent a rate, a city or a forecast. If asked about something else, say briefly that you only know this journey. This is a game, so give no advice about real money.
 Reply with ONLY this JSON: {"reply":"<what you say>","pick":"<three-letter code of an open route, or null>"}`;
 
-export function read(text: unknown): { reply: string; pick: string | null } | null {
-  const m = String(text ?? "").match(/\{[\s\S]*\}/);
-  try { const j = JSON.parse(m![0]); return typeof j.reply === "string" && j.reply.trim() ? { reply: j.reply.trim().slice(0, 420), pick: typeof j.pick === "string" ? j.pick.toUpperCase() : null } : null; } catch { return null; }
+export function read(content: unknown): { reply: string; pick: string | null } | null {
+  // Some gateways send a list of parts instead of one string.
+  const text = (Array.isArray(content) ? content.map((p) => p?.text ?? "").join("") : String(content ?? "")).trim();
+  const m = text.match(/\{[\s\S]*\}/);
+  if (m) try {
+    const j = JSON.parse(m[0].replace(/[\n\r\t]+/g, " "));
+    if (typeof j.reply === "string" && j.reply.trim()) return { reply: j.reply.trim().slice(0, 420), pick: typeof j.pick === "string" ? j.pick.toUpperCase() : null };
+  } catch { /* fall through */ }
+  // A plain sentence is still an answer, just without a route to mark.
+  return text && !/[{}]/.test(text) ? { reply: text.slice(0, 420), pick: null } : null;
 }
 
 export function GET(req: Request) { return say(req, { on: Boolean(env.ORBIO_API_KEY) }); }
@@ -79,11 +86,11 @@ export async function POST(req: Request) {
     const r = await fetch(`${base}/chat/completions`, {
       method: "POST", signal: AbortSignal.timeout(14_000),
       headers: { authorization: `Bearer ${env.ORBIO_API_KEY.trim()}`, "content-type": "application/json" },
-      body: JSON.stringify({ model, max_tokens: 400, messages: [{ role: "system", content: SYSTEM }, { role: "user", content: `${brief(a, list)}\n\n${ask}` }] }),
+      body: JSON.stringify({ model, max_tokens: 2000, reasoning_effort: "low", messages: [{ role: "system", content: SYSTEM }, { role: "user", content: `${brief(a, list)}\n\n${ask}` }] }),
     });
     if (!r.ok) { console.error("gateway:", r.status, (await r.text()).slice(0, 300)); throw new Error(`gateway ${r.status}`); }
-    const said = read((await r.json()).choices?.[0]?.message?.content);
-    if (!said) throw new Error("unreadable answer");
+    const choice = (await r.json()).choices?.[0], said = read(choice?.message?.content);
+    if (!said) throw new Error(`unreadable answer, ${choice?.finish_reason ?? "no choices"}`);
     const to = list.find((o) => CITIES[o.to].id === said.pick)?.to ?? null;
     if (a.mode === "fly" && to === null) throw new Error("picked a route that isn't open");
     return say(req, { reply: said.reply, pick: to, by: "ai" });
