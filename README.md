@@ -4,13 +4,15 @@
 
 **Play it: https://eighty-ledgers.vercel.app** Free test money on Stellar testnet. No wallet, no sign-up.
 
-![A trip in progress: the globe is ringed by 80 marks, one for each ledger](docs/trip.png)
+![Passepartout, the AI companion, partway through a real trip](docs/trip.png)
 
 Built for Stellar Hacks: Full Orbit, 1 January 2027.
 
 ## How a trip works
 
 A first trip opens with a four-step lesson, before the clock starts. "How to play" brings it back at any time.
+
+![The lesson: each stop swaps your money](docs/lesson.png)
 
 1. Type a name and leave London. The page makes a throwaway testnet account, Friendbot funds it, and it agrees to hold the game's 17 currencies.
 2. Each route out of a city shows its rate, the forecast after that, and how many ledgers it takes. Pick one and your whole purse is swapped into that city's currency, in one transaction. The money is a Stellar asset in your own account, and the trip screen links to it on the explorer.
@@ -43,6 +45,7 @@ People meeting Stellar for the first time. In seven minutes a player makes about
 | The contract | [`CBXDZ6J5…J4FL`](https://stellar.expert/explorer/testnet/contract/CBXDZ6J5Y4U5RAZS473SQSU7WJCJSBZW4LUWQCUSQFLAY4UCZ2ZJJ4FL) |
 | The issuer of all 17 currencies, locked | [`GC7XHWRF…2INN`](https://stellar.expert/explorer/testnet/account/GC7XHWRFG7QP4R3ARSS7KIGRO726UOU3FVSKM5D6HNJCYX4H6KRC2INN) |
 | The transaction that locked it | [`31d499e3…e27a`](https://stellar.expert/explorer/testnet/tx/31d499e37cdf375622b308df678f4954987f0942bec3c6b6200bb2dfd696e27a) |
+| Passepartout, the AI, flying a whole trip: 11 swaps, home on ledger 70 with £31,266 | [`GA7YEHRT…IYAUT`](https://stellar.expert/explorer/testnet/account/GA7YEHRTBDNYABT572IMLFQSY7HCAIORK45MI76PUZLE7V7Z3YFIYAUT) |
 | A whole trip from the live site: 9 swaps, home on ledger 54 with £29,433 | [`GBGVWAQQ…NNI3`](https://stellar.expert/explorer/testnet/account/GBGVWAQQEFJNIVGIQBFL7ONTNTZGBOZ6A7HDB5WKW6KOQ7NX454ZNNI3) |
 | The house bot leaving London, then Istanbul, and coming home on ledger 70 with £31,388 | [`d36f5251…b970`](https://stellar.expert/explorer/testnet/tx/d36f52515bc5714e450e80ff68ef5fb224f0d12768fd02c92c76dfe6ff16b970) · [`adc44a0f…1234`](https://stellar.expert/explorer/testnet/tx/adc44a0fdbc7399ffa83dbb9f053733829bf1694ca2d00c6d2320d3f7c431234) · [`0fccd567…c3c0`](https://stellar.expert/explorer/testnet/tx/0fccd567e588c7c2d136e0fc1a9c47151ea5de590a82ae17c958713d6896c3c0) |
 
@@ -89,7 +92,7 @@ npm start        # http://localhost:5180, playing on the deployed testnet contra
 ```
 
 ```bash
-npm test                 # 18 tests: the rules, the contract's own weather values, and the AI's limits
+npm test                 # 20 tests: the rules, the contract's own weather values, and the AI's limits
 npm run test:contract    # 22 contract tests (needs Rust)
 npm run bot              # plays a whole trip on testnet from the command line
 npm run bot -- --dry     # the same strategy without the network
