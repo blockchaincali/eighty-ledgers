@@ -27,7 +27,7 @@ Built for Stellar Hacks: Full Orbit, 1 January 2027.
 
 ## Who it's for
 
-People meeting Stellar for the first time. In seven minutes a player makes about ten cross-currency payments, watches each one settle, and gets caught out by slippage at least once. Wallets, anchors and teachers can use it as a first lesson. Sponsored cities and private boards for classes and events are ideas for later; neither exists yet.
+People meeting Stellar for the first time. In seven minutes a player makes about ten cross-currency payments, watches each one settle and sees why a minimum payout matters when rates move. Wallets, anchors and teachers can use it as a first lesson. Sponsored cities and private boards for classes and events are ideas for later; neither exists yet.
 
 ## The contract
 
