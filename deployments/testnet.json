@@ -1,6 +1,11 @@
 {
   "network": "testnet",
   "rpc": "https://soroban-testnet.stellar.org",
-  "contract": "",
-  "issuer": ""
+  "contract": "CBXDZ6J5Y4U5RAZS473SQSU7WJCJSBZW4LUWQCUSQFLAY4UCZ2ZJJ4FL",
+  "issuer": "GC7XHWRFG7QP4R3ARSS7KIGRO726UOU3FVSKM5D6HNJCYX4H6KRC2INN",
+  "wasmHash": "bb0ffbd76f3a39804991b4373ee2e2e666eed4be39ba08992a057b5894e38236",
+  "uploadTx": "46eb04ca4e0d032e9e3f0fa501a5686f0204031567f132ff08d9c2924ec157cd",
+  "createTx": "9748305e732e71c5510641eca77e57ec1c2fbacb75417d95e6ce546752a8088e",
+  "lockTx": "31d499e37cdf375622b308df678f4954987f0942bec3c6b6200bb2dfd696e27a",
+  "deployedAt": "2027-01-01T08:52:53.607Z"
 }
