@@ -1,14 +1,15 @@
 // Everything that talks to Stellar testnet. The player is a throwaway key made in this browser and
 // funded by Friendbot, so there is no wallet to install and nothing of value to lose.
-import { Account, Address, BASE_FEE, Contract, Keypair, Networks, TransactionBuilder, nativeToScVal, rpc, scValToNative, type xdr } from "@stellar/stellar-sdk";
+import { Account, Address, Asset, BASE_FEE, Contract, Keypair, Networks, Operation, TransactionBuilder, nativeToScVal, rpc, scValToNative, type xdr } from "@stellar/stellar-sdk";
 import deployment from "../../deployments/testnet.json";
+import { CITIES, assetCode } from "./rules";
 import { GameError, LATE, SLIPPED, STORMY, type Engine, type Entry, type Passport, type Receipt, type Run } from "./engine";
 
 export const CONTRACT: string = deployment.contract;
 export const EXPLORER = "https://stellar.expert/explorer/testnet";
 const server = new rpc.Server(deployment.rpc);
 const contract = CONTRACT ? new Contract(CONTRACT) : null;
-const KEY = "eighty-ledgers.testnet-key";
+const KEY = "eighty-ledgers.testnet-key", TRUST = "eighty-ledgers.trusts";
 const NOBODY = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 // Well above the minimum, so a busy testnet doesn't cost a player ledgers. It is test money.
 const FEE = String(Number(BASE_FEE) * 100);
@@ -68,6 +69,7 @@ function explain(e: unknown): GameError {
   if (code === "6") return new GameError("storm", STORMY);
   if (code === "7") return new GameError("slippage", SLIPPED);
   if (code === "8") return new GameError("late", LATE);
+  if (code === "10" || code === "13") return new GameError("other", "The money for this trip isn't in your account any more. Start a new one.");
   if (code === "1") return new GameError("other", "Names are 2 to 16 letters, numbers, spaces, - or _.");
   if (code) return new GameError("other", "This trip is over. Start a new one.");
   if (BUSY.test(msg)) return new GameError("network", "Stellar testnet is busy. Nothing was sent, so try again.");
@@ -86,17 +88,48 @@ export class ChainEngine implements Engine {
   prepare(): Promise<void> {
     return (this.funding ??= (async () => {
       const load = () => retry(() => server.getAccount(this.address));
-      try { this.account = await load(); return; } catch { /* not funded yet, or testnet was reset */ }
+      try { this.account = await load(); await this.trust(); return; } catch (e) { if (this.account) throw explain(e); /* not funded yet, or testnet was reset */ }
       for (let i = 0; i < 3; i++) {
         const r = await fetch(`https://friendbot.stellar.org/?addr=${this.address}`).catch(() => null);
         if (r?.ok) break;
         await sleep(900 * (i + 1));
       }
       for (let i = 0; i < 12; i++) {
-        try { this.account = await load(); return; } catch { await sleep(700); }
+        try { this.account = await load(); break; } catch { await sleep(700); }
       }
+      if (this.account) { await this.trust(true); return; }
       throw new GameError("funds", "Friendbot, which hands out free test money, isn't answering. Try again, or rehearse meanwhile.");
     })().catch((e) => { this.funding = null; throw e; }));
+  }
+
+  /** A Stellar account says which assets it will hold. Agree to the game's 17 currencies, once. */
+  private async trust(fresh = false) {
+    const mark = `${this.address}:${deployment.issuer}`;
+    try { if (!fresh && localStorage.getItem(TRUST) === mark) return; } catch { /* private window: agreeing again is harmless */ }
+    const b = new TransactionBuilder(this.account!, { fee: FEE, networkPassphrase: Networks.TESTNET }).setTimeout(60);
+    for (const code of new Set(CITIES.map(assetCode))) b.addOperation(Operation.changeTrust({ asset: new Asset(code, deployment.issuer) }));
+    const tx = b.build(); tx.sign(this.kp);
+    try { await this.land(tx); } catch (e) { this.account = null; throw e; }
+    try { localStorage.setItem(TRUST, mark); } catch { /* fine */ }
+  }
+
+  /** Send a signed transaction and wait until a ledger includes it. */
+  private async land(tx: Parameters<typeof server.sendTransaction>[0]) {
+    let sent = await retry(() => server.sendTransaction(tx));
+    for (let i = 0; sent.status === "TRY_AGAIN_LATER" && i < 5; i++) { await sleep(500 * (i + 1)); sent = await server.sendTransaction(tx); }
+    if (sent.status === "ERROR" || sent.status === "TRY_AGAIN_LATER") {
+      this.account = null; this.funding = null; // the sequence number may be stale
+      throw new GameError("network", "Stellar testnet didn't accept that. Nothing moved, so try again.");
+    }
+    for (let i = 0; i < 60; i++) {
+      const got = await retry(() => server.getTransaction(sent.hash));
+      if (got.status === "SUCCESS") return { hash: sent.hash, got };
+      // It passed the dry run a moment earlier, so the only thing that can have changed is the weather.
+      if (got.status === "FAILED") throw new GameError("slippage", SLIPPED);
+      await sleep(600);
+    }
+    this.account = null; this.funding = null;
+    throw new GameError("network", "No answer from testnet yet. Reload the page to see where you are.");
   }
 
   private async invoke(method: string, args: xdr.ScVal[]): Promise<Receipt> {
@@ -112,28 +145,13 @@ export class ChainEngine implements Engine {
       if (rpc.Api.isSimulationError(sim)) { rewind(); throw new Error(sim.error); }
       const tx = rpc.assembleTransaction(draft, sim).build();
       tx.sign(this.kp);
-      let sent = await retry(() => server.sendTransaction(tx));
-      for (let i = 0; sent.status === "TRY_AGAIN_LATER" && i < 5; i++) { await sleep(500 * (i + 1)); sent = await server.sendTransaction(tx); }
-      if (sent.status === "ERROR" || sent.status === "TRY_AGAIN_LATER") {
-        this.account = null; this.funding = null; // the sequence number may be stale
-        throw new GameError("network", "Stellar testnet didn't accept that. Nothing moved, so try again.");
-      }
-      for (let i = 0; i < 60; i++) {
-        const got = await retry(() => server.getTransaction(sent.hash));
-        if (got.status === "SUCCESS") {
-          return { run: toRun(scValToNative(got.returnValue!)), hash: sent.hash, fee: BigInt(got.resultXdr.feeCharged as unknown as bigint) };
-        }
-        // It passed the dry run a moment earlier, so the only thing that can have changed is the weather.
-        if (got.status === "FAILED") throw new GameError("slippage", SLIPPED);
-        await sleep(600);
-      }
-      this.account = null; this.funding = null;
-      throw new GameError("network", "No answer from testnet yet. Reload the page to see where you are.");
+      const { hash, got } = await this.land(tx);
+      return { run: toRun(scValToNative(got.returnValue!)), hash, fee: BigInt(got.resultXdr.feeCharged as unknown as bigint) };
     } catch (e) { throw explain(e); }
   }
 
   async start(name: string, step: (s: string) => void) {
-    step("Collecting free test money");
+    step("Opening a test account for 17 currencies");
     await this.prepare();
     step("Waiting for the next ledger");
     return this.invoke("start", [new Address(this.address).toScVal(), nativeToScVal(name, { type: "string" })]);

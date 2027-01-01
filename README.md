@@ -10,8 +10,8 @@ Built for Stellar Hacks: Full Orbit, 1 January 2027.
 
 ## How a trip works
 
-1. Type a name and leave London. The page makes a throwaway testnet key and Friendbot funds it.
-2. Each route out of a city shows its rate, the forecast after that, and how many ledgers it takes. Pick one and your whole purse is swapped into that city's currency, in one transaction.
+1. Type a name and leave London. The page makes a throwaway testnet account, Friendbot funds it, and it agrees to hold the game's 17 currencies.
+2. Each route out of a city shows its rate, the forecast after that, and how many ledgers it takes. Pick one and your whole purse is swapped into that city's currency, in one transaction. The money is a Stellar asset in your own account, and the trip screen links to it on the explorer.
 3. Choose the next stop while you travel. You leave the moment you land.
 4. Rates change every 8 ledgers and storms close about one route in nine.
 5. Reach London by ledger 80 and your trip goes on the day's board. Everybody gets the same rates and storms until midnight UTC.
@@ -21,6 +21,7 @@ Built for Stellar Hacks: Full Orbit, 1 January 2027.
 ## Why it needs Stellar
 
 - **The ledger is the clock.** A five-second ledger is what makes a real-time race possible when every move is a transaction. The contract counts ledgers, so nobody can pause, hurry or claim a time they didn't make.
+- **The money is made of Stellar assets.** Each currency (GBP80, JPY80, BRL80 and so on) is its own issued asset with trustlines and a Stellar Asset Contract. A leg burns one and mints the next in the player's account, in the same transaction that checks the clock and the weather.
 - **Swaps behave like path payments.** `hop` takes `min_out`, the least the player will accept. If the rate changes between the quote and the ledger, the swap fails and the money stays put. That is the lesson most people never see when they send money abroad.
 - **Fees are small enough to play with.** A trip is about ten transactions. The result screen adds up what they cost.
 - The home page shows **live quotes from Stellar's main network** for the same idea with real assets: USDC to EURC, ARS and BRL.
@@ -35,15 +36,16 @@ People meeting Stellar for the first time. In seven minutes a player makes about
 
 | Function | What it does |
 | --- | --- |
-| `start(player, name)` | Leave London with £20,000 |
-| `hop(player, to, min_out)` | Swap the purse and travel. Reaching London ends the trip and records it |
+| `start(player, name)` | Leave London with a fresh 20,000 GBP80 |
+| `hop(player, to, min_out)` | Burn one currency, mint the next, and travel. Reaching London ends the trip and records it |
 | `run`, `passport`, `board` | A player's trip, their record over time, a day's top 25 |
-| `weather(day, spell)`, `rates`, `routes` | The whole world, readable by anyone |
+| `weather(day, spell)`, `rates`, `routes`, `tokens` | The whole world, readable by anyone |
 
-- **No owner.** There is no admin function and no upgrade path. The key that deploys it is made for the occasion and thrown away.
+- **No owner.** There is no admin function and no upgrade path. [`scripts/deploy.mjs`](scripts/deploy.mjs) makes the contract the only issuer of every currency, then locks the issuing account by giving its key no weight, so it can never sign again. The lock is `lockTx` in the deployment file.
+- **Money can't buy a score.** The contract follows the trip's own purse. Money sent in from elsewhere is ignored, and money sent away stops the trip. Starting again takes back what was left.
 - **Routes only run east**, so any path back to London is a full circuit and needs no extra check.
 - **Weather is a hash** of the day, the spell and the route, so it can't be tuned for anyone.
-- The money is a number in the contract's own books. It is not a token and can't be cashed in.
+- The assets are test assets. They are worth nothing and nobody redeems them.
 
 ## Run it
 
@@ -57,12 +59,12 @@ npm start        # http://localhost:5180, playing on the deployed testnet contra
 
 ```bash
 npm test                 # 12 tests of the rules, including the contract's own weather values
-npm run test:contract    # 17 contract tests (needs Rust)
+npm run test:contract    # 22 contract tests (needs Rust)
 npm run bot              # plays a whole trip on testnet from the command line
 npm run bot -- --dry     # the same strategy without the network
 ```
 
-To deploy your own: `stellar contract build` in `contracts/`, then `npm run deploy:contract`.
+To deploy your own: run `stellar contract build` in `contracts/`, then `npm run deploy:contract`. It takes a few minutes, because it issues 17 assets.
 
 | Path | What |
 | --- | --- |
@@ -82,7 +84,7 @@ To deploy your own: `stellar contract build` in `contracts/`, then `npm run depl
 - **Base exchange rates are a snapshot** from 1 January 2027 ([source](https://open.er-api.com/v6/latest/USD)), fixed in the contract. Premiums and storms are invented.
 - **Testnet resets** from time to time, which clears boards and passports until the contract is deployed again.
 - The player key lives in this browser's storage. Clear it and that passport is gone.
-- The contract hasn't been audited. It holds nothing of value.
+- The contract hasn't been audited. It issues nothing of value.
 
 ## Licence
 

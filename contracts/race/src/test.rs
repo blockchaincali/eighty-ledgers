@@ -18,7 +18,13 @@ fn world() -> World {
         l.timestamp = TODAY * DAY_SECONDS + 60;
         l.max_entry_ttl = 3_110_400;
     });
-    let id = env.register(Race, ());
+    // One asset per currency: New York and San Francisco share the dollar.
+    let mut tokens: StdVec<Address> = (0..CITIES).map(|_| env.register_stellar_asset_contract_v2(Address::generate(&env)).address()).collect();
+    tokens[15] = tokens[13].clone();
+    let id = env.register(Race, (Vec::from_slice(&env, &tokens),));
+    for t in &tokens {
+        StellarAssetClient::new(&env, t).set_admin(&id);
+    }
     let race = RaceClient::new(&env, &id);
     World { env, race }
 }
@@ -28,6 +34,9 @@ impl World {
         let p = Address::generate(&self.env);
         self.race.start(&p, &String::from_str(&self.env, name));
         p
+    }
+    fn held(&self, p: &Address, city: u32) -> i128 {
+        TokenClient::new(&self.env, &self.race.tokens().get_unchecked(city)).balance(p)
     }
     fn set(&self, sequence: u32) {
         self.env.ledger().with_mut(|l| l.sequence_number = sequence);
@@ -91,6 +100,61 @@ fn money_is_conserved_apart_from_the_quoted_premium() {
     let fair = STAKE * RATES[3] / RATES[0];
     let expect = fair * (BPS + bps as i128) / BPS;
     assert!((run.purse - expect).abs() <= 2, "{} vs {expect}", run.purse);
+}
+
+#[test]
+fn the_purse_is_a_real_asset_in_the_players_account() {
+    let w = world();
+    let p = w.player("Holder");
+    assert_eq!(w.held(&p, 0), STAKE);
+    let run = w.race.hop(&p, &3, &0);
+    assert_eq!((w.held(&p, 0), w.held(&p, 3)), (0, run.purse));
+    let run = w.travel(&p, &FAST[1..]);
+    assert_eq!(w.held(&p, 0), run.purse);
+    assert!((1..CITIES).all(|c| w.held(&p, c) == 0));
+}
+
+#[test]
+fn money_sent_away_cannot_be_travelled_on() {
+    let w = world();
+    let (p, friend) = (w.player("Generous"), Address::generate(&w.env));
+    TokenClient::new(&w.env, &w.race.tokens().get_unchecked(0)).transfer(&p, &friend, &1);
+    let before = w.race.run(&p);
+    assert!(w.race.try_hop(&p, &1, &0).is_err());
+    assert_eq!(w.race.run(&p), before);
+    // Starting again still works, and takes back what was left.
+    w.race.start(&p, &String::from_str(&w.env, "Generous"));
+    assert_eq!(w.held(&p, 0), STAKE);
+}
+
+#[test]
+fn money_from_elsewhere_does_not_raise_a_score() {
+    let w = world();
+    let (p, q) = (w.player("Richer"), w.player("Donor"));
+    TokenClient::new(&w.env, &w.race.tokens().get_unchecked(0)).transfer(&q, &p, &STAKE);
+    let run = w.race.hop(&p, &3, &0);
+    assert_eq!((w.held(&p, 0), w.held(&p, 3)), (STAKE, run.purse));
+}
+
+#[test]
+fn restarting_cannot_pile_up_money() {
+    let w = world();
+    let p = w.player("Again");
+    for _ in 0..3 {
+        w.race.start(&p, &String::from_str(&w.env, "Again"));
+    }
+    assert_eq!(w.held(&p, 0), STAKE);
+    w.race.hop(&p, &3, &0);
+    w.race.start(&p, &String::from_str(&w.env, "Again"));
+    assert_eq!((w.held(&p, 0), w.held(&p, 3)), (STAKE, 0));
+}
+
+#[test]
+fn nobody_else_can_issue_the_currencies() {
+    let w = world();
+    let p = w.player("Forger");
+    w.env.set_auths(&[]);
+    assert!(StellarAssetClient::new(&w.env, &w.race.tokens().get_unchecked(0)).try_mint(&p, &1).is_err());
 }
 
 #[test]

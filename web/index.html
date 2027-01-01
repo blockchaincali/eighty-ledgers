@@ -55,9 +55,9 @@
       <div class="wrap">
         <h2>The ledger is the clock</h2>
         <div class="how-grid">
-          <div><h3>Every leg is a payment</h3><p>Pick a city and your whole purse is swapped into its money in one transaction. It settles in the next ledger, about five seconds later.</p></div>
+          <div><h3>Every leg swaps real assets</h3><p>Each currency is its own Stellar test asset, held in your own account. Pick a city and one transaction swaps your whole purse. It settles in the next ledger, about five seconds later.</p></div>
           <div><h3>Good rates don't last</h3><p>Some routes pay more than the money is worth, some pay less. Rates change every eight ledgers, and storms close about one route in nine.</p></div>
-          <div><h3>Nobody can cheat the time</h3><p>A contract on Stellar holds your purse, checks each arrival and keeps score. The website can't add a ledger, and neither can we.</p></div>
+          <div><h3>Nobody can cheat the time</h3><p>A contract on Stellar issues the money, checks each arrival and keeps score. The website can't add a ledger, and neither can we.</p></div>
         </div>
         <canvas id="tape" class="tape" role="img" aria-label="80 marks grouped in eights; rates change at each group"></canvas>
       </div>
@@ -99,7 +99,7 @@
     <div class="stage"><canvas id="globe" tabindex="0" role="img" aria-label="Your position on the globe"></canvas>
       <button class="mapkey" id="flat" type="button">Flat map</button></div>
     <section class="desk" aria-label="Your trip">
-      <div class="purse"><p class="purse-amount" id="purse"></p><p class="purse-worth" id="worth"></p></div>
+      <div class="purse"><p class="purse-amount" id="purse"></p><p class="purse-worth" id="worth"></p><a class="held" id="held" target="_blank" rel="noopener" hidden></a></div>
       <p class="left" id="left"></p>
       <p class="telegram" id="telegram" role="status"></p>
       <div class="departures"><h2 id="dep-title">Departures</h2><ul id="dep"></ul></div>

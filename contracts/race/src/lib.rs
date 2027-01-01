@@ -13,9 +13,12 @@
 //! - `hop` takes a minimum amount out, like a Stellar path payment: if the rate moves between the
 //!   quote and the ledger, the swap fails instead of filling at a worse price.
 //!
-//! The money is play money kept in this contract's own books. It is not a token.
+//! - The money is real in the Stellar sense: each currency is its own testnet asset (GBP80, JPY80,
+//!   ...), and a leg burns one and mints the next in the player's own account. This contract is the
+//!   only thing that can issue them. They are play money and worth nothing.
 
 use soroban_sdk::{
+    token::{StellarAssetClient, TokenClient},
     contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, Address, Bytes, BytesN, Env,
     String, Vec,
 };
@@ -65,6 +68,8 @@ pub enum Error {
     Slippage = 7,
     /// That leg would reach London after ledger 80.
     TooLate = 8,
+    /// The constructor needs one asset per city.
+    BadTokens = 9,
 }
 
 /// A trip in progress, or the player's last finished one.
@@ -115,6 +120,8 @@ pub struct Passport {
 #[contracttype]
 #[derive(Clone)]
 enum DataKey {
+    /// The asset contract for each city's currency, in city order.
+    Tokens,
     Run(Address),
     Passport(Address),
     Board(u64),
@@ -154,10 +161,22 @@ pub struct Race;
 
 #[contractimpl]
 impl Race {
-    /// Leave London. Replaces any trip already under way.
+    /// `tokens` is the Stellar asset contract for each city's currency, in city order. The deployer
+    /// makes this contract their admin, then locks the issuing account for good.
+    pub fn __constructor(env: Env, tokens: Vec<Address>) {
+        if tokens.len() != CITIES {
+            panic_with_error!(&env, Error::BadTokens);
+        }
+        env.storage().instance().set(&DataKey::Tokens, &tokens);
+    }
+
+    /// Leave London with a fresh £20,000. Replaces any trip already under way and takes back its money.
     pub fn start(env: Env, player: Address, name: String) -> Run {
         player.require_auth();
         check_name(&env, &name);
+        if let Some(old) = Self::run(env.clone(), player.clone()).filter(|r| !r.finished) {
+            take_back(&env, &player, &old);
+        }
         let now = env.ledger().sequence();
         let run = Run {
             name: name.clone(),
@@ -169,6 +188,7 @@ impl Race {
             finished: false,
         };
         save_run(&env, &player, &run);
+        StellarAssetClient::new(&env, &token(&env, HOME)).mint(&player, &STAKE);
 
         let mut passport = Self::passport(env.clone(), player.clone());
         passport.departures += 1;
@@ -216,6 +236,9 @@ impl Race {
         run.path.push_back(to);
         run.finished = to == HOME;
         save_run(&env, &player, &run);
+        // The swap itself. Burning fails if the player has sent the money elsewhere.
+        TokenClient::new(&env, &token(&env, from)).burn(&player, &amount_in);
+        StellarAssetClient::new(&env, &token(&env, to)).mint(&player, &amount_out);
 
         let mut passport = Self::passport(env.clone(), player.clone());
         passport.stamps |= 1 << to;
@@ -267,9 +290,30 @@ impl Race {
         Vec::from_slice(&env, &RATES)
     }
 
+    /// The Stellar asset contract for each city's currency.
+    pub fn tokens(env: Env) -> Vec<Address> {
+        env.storage().instance().get(&DataKey::Tokens).unwrap()
+    }
+
     /// Every route as (from, to, ledgers in transit).
     pub fn routes(env: Env) -> Vec<(u32, u32, u32)> {
         Vec::from_slice(&env, &ROUTES)
+    }
+}
+
+fn token(env: &Env, city: u32) -> Address {
+    Race::tokens(env.clone()).get_unchecked(city)
+}
+
+/// Burn what is left of an abandoned trip's purse, so restarting can't pile up money. Never fails:
+/// someone who has sent their play money away must still be able to start again.
+fn take_back(env: &Env, player: &Address, run: &Run) {
+    let token = TokenClient::new(env, &token(env, run.path.last_unchecked()));
+    if let Ok(Ok(held)) = token.try_balance(player) {
+        let amount = held.min(run.purse);
+        if amount > 0 {
+            token.burn(player, &amount);
+        }
     }
 }
 

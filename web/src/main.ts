@@ -7,7 +7,7 @@ import "./style.css";
 import { GameError, RehearsalEngine, today, type Engine, type Entry, type Receipt, type Run } from "./engine";
 import { Globe, INK, PAPER, RED, SUN, type Scene } from "./globe";
 import { postcard } from "./postcard";
-import { CITIES, HOME, LEDGERS_HOME, LIMIT, ROUTES, SPELL, STORM, convert, inPounds, money, percent, perfectTrip, routesFrom, spellAt, validName, weather } from "./rules";
+import { CITIES, HOME, assetCode, LEDGERS_HOME, LIMIT, ROUTES, SPELL, STORM, convert, inPounds, money, percent, perfectTrip, routesFrom, spellAt, validName, weather } from "./rules";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const el = (tag: string, cls = "", text = "") => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
@@ -138,7 +138,9 @@ function render() {
   const moving = !go && run.path.length > 1;
   $("purse").textContent = money(run.purse, city);
   const worth = inPounds(run.purse, city), gain = Number(worth - 200_000_000_000n) / 2_000_000_000;
-  $("worth").textContent = city === HOME ? "Your whole fortune, in pounds" : `Worth ${money(worth, HOME, true)} at base rates, ${gain >= 0 ? "up" : "down"} ${Math.abs(gain).toFixed(1)}%`;
+  $("worth").textContent = city === HOME ? engine?.live ? "GBP80, a Stellar test asset in your own account" : "Your whole fortune, in pounds" : `Worth ${money(worth, HOME, true)} at base rates, ${gain >= 0 ? "up" : "down"} ${Math.abs(gain).toFixed(1)}%`;
+  const held = $<HTMLAnchorElement>("held"); held.hidden = !engine?.live;
+  held.textContent = `See your ${assetCode(CITIES[city])} on Stellar`;
   const left = LIMIT - t, turn = SPELL - (at % SPELL);
   $("left").textContent = `${plural(Math.max(0, left), "ledger")} left. ${moving ? `Landing in ${CITIES[city].name} in ${plural(Math.max(1, run.arrives - ledger), "ledger")}.` : `Rates change in ${plural(turn, "ledger")}.`}`;
   $("dep-title").textContent = moving ? `Next from ${CITIES[city].name}: pick now, leave on landing` : `Departures from ${CITIES[city].name}`;
@@ -219,6 +221,7 @@ async function begin(live: boolean, name: string) {
 function enter(r: Run) {
   run = r; landed = -1; lastRows = ""; telegram = ""; booked = null; focus = null; legFrom = r.start;
   $("mode").textContent = engine!.live ? "Live on Stellar testnet" : "Rehearsal, not recorded";
+  void chain.then((c) => { if (engine?.address) $<HTMLAnchorElement>("held").href = `${c.EXPLORER}/account/${engine.address}`; });
   if (location.hash !== "#/play") location.hash = "#/play"; else show();
   requestAnimationFrame(() => globe.snap(scene()));
 }

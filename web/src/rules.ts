@@ -17,6 +17,8 @@ export interface City { id: string; name: string; ccy: string; sym: string; rate
 export interface Route { ix: number; from: number; to: number; ledgers: number }
 
 export const CITIES: City[] = world.cities;
+/** Every currency is its own testnet asset. The 80 keeps them from being mistaken for real ones. */
+export const assetCode = (c: City) => `${c.ccy}80`;
 const index = new Map(CITIES.map((c, i) => [c.id, i]));
 export const ROUTES: Route[] = (world.routes as [string, string, number][]).map(([a, b, ledgers], ix) => ({ ix, from: index.get(a)!, to: index.get(b)!, ledgers }));
 export const RATES: bigint[] = CITIES.map((c) => BigInt(Math.round(c.rate * 1e7)));

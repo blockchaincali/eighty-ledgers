@@ -5,8 +5,9 @@
 // Usage: npm run bot            play a trip
 //        npm run bot -- --dry   simulate the same strategy without touching the network
 import fs from "node:fs";
-import { Account, Address, BASE_FEE, Contract, Keypair, Networks, TransactionBuilder, nativeToScVal, rpc, scValToNative } from "@stellar/stellar-sdk";
+import { Account, Address, BASE_FEE, Contract, Keypair, Networks, TransactionBuilder, nativeToScVal, scValToNative } from "@stellar/stellar-sdk";
 import { CITIES, HOME, LEDGERS_HOME, LIMIT, STORM, money, routesFrom, spellAt, percent, weather } from "../web/src/rules.ts";
+import { connect, fund, retry, sleep, submit, trustAll } from "./stellar.mjs";
 
 const LAG = 2; // ledgers that usually pass between landing and the next transaction closing
 
@@ -29,26 +30,19 @@ export function decide(day, city, at) {
   return pick;
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
 async function live() {
   const d = JSON.parse(fs.readFileSync(new URL("../deployments/testnet.json", import.meta.url), "utf8"));
-  const server = new rpc.Server(d.rpc), contract = new Contract(d.contract), me = Keypair.random(), who = new Address(me.publicKey()).toScVal();
-  const funded = await fetch(`https://friendbot.stellar.org/?addr=${me.publicKey()}`);
-  if (!funded.ok) throw new Error(`Friendbot answered ${funded.status}`);
+  const server = connect(d.rpc), contract = new Contract(d.contract), me = Keypair.random(), who = new Address(me.publicKey()).toScVal();
+  await fund(me.publicKey());
+  await submit(server, me, trustAll(d.issuer), { classic: true });
   const call = async (method, ...args) => {
-    const account = await server.getAccount(me.publicKey());
-    const tx = await server.prepareTransaction(new TransactionBuilder(account, { fee: String(Number(BASE_FEE) * 100), networkPassphrase: Networks.TESTNET }).addOperation(contract.call(method, ...args)).setTimeout(60).build());
-    tx.sign(me);
-    const sent = await server.sendTransaction(tx);
-    const done = await server.pollTransaction(sent.hash, { attempts: 60, sleepStrategy: () => 700 });
-    if (done.status !== "SUCCESS") throw new Error(`${method} ${sent.hash} ended ${done.status}`);
-    return { hash: sent.hash, run: scValToNative(done.returnValue) };
+    const r = await submit(server, me, contract.call(method, ...args));
+    return { hash: r.hash, run: scValToNative(r.value) };
   };
   let { run, hash } = await call("start", who, nativeToScVal("House bot", { type: "string" }));
   console.log(`Left London in ledger ${run.start}  ${hash}`);
   while (!run.finished) {
-    const ledger = (await server.getLatestLedger()).sequence, at = ledger + 1 - run.start, city = run.path.at(-1);
+    const ledger = (await retry(() => server.getLatestLedger())).sequence, at = ledger + 1 - run.start, city = run.path.at(-1);
     if (ledger + 1 < run.arrives) { await sleep(1200); continue; }
     if (at > LIMIT) throw new Error(`Stranded in ${CITIES[city].name}`);
     const pick = decide(Number(run.day), city, at);
@@ -63,7 +57,7 @@ async function live() {
   }
   console.log(`Home on ledger ${run.arrives - run.start} with ${money(run.purse, HOME)}`);
   const view = new TransactionBuilder(new Account(me.publicKey(), "0"), { fee: BASE_FEE, networkPassphrase: Networks.TESTNET }).addOperation(contract.call("board", nativeToScVal(run.day, { type: "u64" }))).setTimeout(30).build();
-  const board = scValToNative((await server.simulateTransaction(view)).result.retval);
+  const board = scValToNative((await retry(() => server.simulateTransaction(view))).result.retval);
   board.forEach((e, i) => console.log(`${i + 1}. ${e.name}  ${money(e.purse, HOME)}  ${e.ledgers} ledgers`));
   if (board.length < 25 && !board.some((e) => e.player === me.publicKey())) throw new Error("The finished trip isn't on the board");
 }

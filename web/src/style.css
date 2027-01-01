@@ -81,6 +81,7 @@ body.playing { overflow: hidden; } body.playing nav { display: none; } body.play
 .desk { background: var(--board); color: var(--board-fg); padding: 24px 26px 14px; overflow-y: auto; display: flex; flex-direction: column; }
 .purse-amount { font: 400 clamp(32px, 3.3vw, 46px)/1.02 var(--slab); color: var(--sun); overflow-wrap: anywhere; } .purse-worth { color: var(--board-soft); margin-top: 6px; }
 .purse-amount.up { animation: up .7s; } .purse-amount.down { animation: down .7s; } @keyframes up { 30% { color: #7fe0a5; } } @keyframes down { 30% { color: #ff8d7c; } }
+.held { display: inline-block; padding: 8px 0; font-size: 15px; color: var(--sun); }
 .left { font-weight: 700; margin-top: 14px; }
 .telegram { font: 500 15.5px/1.5 var(--mono); background: var(--land); color: var(--ink); padding: 11px 14px; margin-top: 12px; min-height: 70px; border-radius: 3px; } .telegram.bad { background: #ffd2c9; }
 .departures { margin-top: 20px; } .departures h2 { font: 750 20px/1.2 var(--body); letter-spacing: 0; }

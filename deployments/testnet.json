@@ -1,1 +1,6 @@
-{ "network": "testnet", "rpc": "https://soroban-testnet.stellar.org", "contract": "" }
+{
+  "network": "testnet",
+  "rpc": "https://soroban-testnet.stellar.org",
+  "contract": "",
+  "issuer": ""
+}

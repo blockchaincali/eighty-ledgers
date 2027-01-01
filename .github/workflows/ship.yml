@@ -50,7 +50,6 @@ jobs:
   deploy:
     needs: [test, contract]
     runs-on: ubuntu-latest
-    environment: { name: github-pages, url: "${{ steps.pages.outputs.page_url }}" }
     steps:
       - uses: actions/checkout@v4
         with: { ref: main }
@@ -59,12 +58,23 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: wasm, path: out }
       - run: npm ci
-      - name: Deploy the contract if it changed
+      - name: Deploy the contract and its currencies if the code changed
         run: node scripts/deploy.mjs out/*.wasm
-      - name: Record the address
+      - name: Record the addresses
         run: |
           git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add deployments && (git diff --cached --quiet || (git commit -m "Record the testnet deployment" && git pull --rebase && git push))
+
+  site:
+    needs: deploy
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.pages.outputs.page_url }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
       - run: npm run build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
