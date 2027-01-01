@@ -23,7 +23,7 @@ function routes(stage: HTMLElement, rows: { city: string; rate: number; info: st
 const STEPS: Step[] = [
   {
     title: "Ledgers are your clock",
-    text: "Stellar records transactions in batches called ledgers, one about every five seconds. You have 80 of them, around seven minutes, to go round the world.",
+    text: "Stellar gathers everyone's transactions into a batch about every five seconds. Each batch is a ledger. You have 80, around seven minutes, to go round the world and come back with as much money as you can.",
     draw(stage, say) {
       const tape = el("div", "ls-tape"); tape.append(...Array.from({ length: 80 }, () => el("i"))); stage.append(tape);
       let n = 0;
@@ -37,8 +37,8 @@ const STEPS: Step[] = [
     draw(stage, say) {
       const purse = el("p", "ls-purse", "£20,000"); stage.append(purse);
       routes(stage, [
-        { city: "Istanbul", rate: 7.7, info: "5 ledgers to fly", said: "You gained £1,540. Good swaps build on each other, so aim for several." },
-        { city: "Paris", rate: -3.3, info: "2 ledgers to fly", said: "You lost £660. Sometimes that's worth it to reach a better road." },
+        { city: "Istanbul", rate: 7.7, info: "5 ledgers to fly, about 25 seconds", said: "You gained £1,540. Good swaps build on each other, so aim for several." },
+        { city: "Paris", rate: -3.3, info: "2 ledgers to fly, about 10 seconds", said: "You lost £660. Sometimes that's worth it to reach a better road." },
       ], say, purse);
     },
   },

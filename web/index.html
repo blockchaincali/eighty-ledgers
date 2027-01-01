@@ -29,7 +29,7 @@
     <section class="hero">
       <div class="hero-words">
         <h1>Around the world in 80&nbsp;ledgers</h1>
-        <p class="lead">Leave London with £20,000. Swap your way east through the world's currencies and be home within 80 ledgers. A ledger is Stellar's tick, one about every five seconds, so you have about seven minutes.</p>
+        <p class="lead">Leave London with £20,000, travel east around the world, and get back with as much money as you can before time runs out. You have 80 ledgers, about seven minutes.</p>
         <form id="leave" novalidate>
           <label for="name">Name on your passport</label>
           <div class="leave-row"><input id="name" name="name" maxlength="16" autocomplete="nickname" autocapitalize="words" spellcheck="false" placeholder="Phileas"><button class="go" type="submit">Leave London</button></div>
@@ -41,6 +41,26 @@
     </section>
 
     <section class="wire" aria-label="Today's conditions"><p><b>Today's wire</b> <span id="wire"></span></p></section>
+
+    <section class="band basics" id="ledger">
+      <div class="wrap basics-grid">
+        <div>
+          <h2>What's a ledger?</h2>
+          <p>Stellar doesn't handle transactions one at a time. It gathers everyone's into a batch about every five seconds. Each batch is a ledger, and ledgers are your clock.</p>
+          <dl>
+            <div><dt>Pick a city</dt><dd>One transaction swaps all your money into that city's currency. It joins the next batch.</dd></div>
+            <div><dt>“3 ledgers to Mumbai”</dt><dd>That's flying time. Three batches go by while you're in the air, about 15 seconds.</dd></div>
+            <div><dt>80 ledgers</dt><dd>That's the whole game, about seven minutes. Be back in London by then or the trip doesn't count.</dd></div>
+          </dl>
+        </div>
+        <div class="live">
+          <p class="live-n"><span id="live-count">…</span> transactions</p>
+          <p id="live-line">Waiting for the next ledger from Stellar testnet.</p>
+          <div class="live-bars" id="live-bars" aria-hidden="true"></div>
+          <p class="fine">Live from Stellar testnet, where the game runs. Each bar is one ledger, and its height is how many transactions were in it.</p>
+        </div>
+      </div>
+    </section>
 
     <section class="band board" id="board">
       <div class="wrap">
@@ -121,7 +141,7 @@
             <p class="foot-clock"><span class="clock-dot"></span><span id="foot-clock">Stellar testnet</span></p>
           </div>
           <nav aria-label="Play"><h3>Play</h3><a href="#/">Leave London</a><a href="#/board">Today's board</a><a href="#/journey">Follow a trip</a><a href="#/guide" data-guide hidden>Passepartout, the AI</a><a href="#/pass">Your passport</a></nav>
-          <nav aria-label="Learn"><h3>Learn</h3><a href="#/how">How it works</a><a href="#/real">Live Stellar quotes</a><a href="https://github.com/blockchaincali/eighty-ledgers#readme">Read the docs</a><a href="https://developers.stellar.org/docs/learn/fundamentals">About Stellar</a></nav>
+          <nav aria-label="Learn"><h3>Learn</h3><a href="#/ledger">What's a ledger?</a><a href="#/how">How it works</a><a href="#/real">Live Stellar quotes</a><a href="https://github.com/blockchaincali/eighty-ledgers#readme">Read the docs</a><a href="https://developers.stellar.org/docs/learn/fundamentals">About Stellar</a></nav>
           <nav aria-label="Check it"><h3>Check it</h3><a id="contract-link" href="https://stellar.expert/explorer/testnet">The contract</a><a id="issuer-link" href="https://stellar.expert/explorer/testnet">The locked issuer</a><a href="https://github.com/blockchaincali/eighty-ledgers">Source code</a><a href="https://github.com/blockchaincali/eighty-ledgers/issues">Report a problem</a></nav>
         </div>
         <div class="foot-notes">

@@ -15,6 +15,7 @@ const el = (tag: string, cls = "", text = "") => { const e = document.createElem
 const still = matchMedia("(prefers-reduced-motion: reduce)"), dark = matchMedia("(prefers-color-scheme: dark)");
 /** Ledgers as time a person can feel. */
 const about = (n: number) => (n * 5 < 55 ? `${n * 5} seconds` : `${Math.round((n * 5) / 60)} ${Math.round((n * 5) / 60) === 1 ? "minute" : "minutes"}`);
+const flight = (n: number) => `${n} ledger${n === 1 ? "" : "s"}, about ${about(n)}`;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 // The Stellar SDK is large, so the page draws first and loads it alongside.
 const chain = import("./chain");
@@ -81,8 +82,8 @@ function chapterText(path: number[], leg: number, here: number) {
   const a = CITIES[path[Math.max(0, leg)]], b = CITIES[path[Math.min(legs, leg + 1)]], ride = ROUTES.find((r) => r.from === path[leg] && r.to === path[leg + 1]);
   type($("j-line"), leg < 0 ? `Keep scrolling to fly ${who} trip.`
     : done ? (chosen ? `${plural(chosen.ledgers, "ledger")}, ${legs} swaps, every one a transaction on Stellar. Can you beat it?` : `${legs} swaps for a trip that knew every forecast. How close can you get?`)
-    : a.ccy === b.ccy ? `${plural(ride!.ledgers, "ledger")} to ${b.name}, and still in ${assetCode(b)}.`
-    : `${assetCode(a)} becomes ${assetCode(b)}. ${plural(ride!.ledgers, "ledger")} to ${b.name}.`);
+    : a.ccy === b.ccy ? `Both cities use ${b.ccy}, so the money stays the same. The flight takes ${flight(ride!.ledgers)}.`
+    : `One transaction swaps ${a.ccy} for ${b.ccy}. The flight takes ${flight(ride!.ledgers)}.`);
   const now = leg < 0 ? 0 : done ? legs : path[leg + 1] === here ? leg + 1 : leg;
   $("j-codes").replaceChildren(...path.map((c, i) => el("span", i <= now ? "on" : "", CITIES[c].id)));
 }
@@ -187,7 +188,7 @@ function offers() {
   });
 }
 
-let telegram = "", holdUntil = 0, warned = false;
+let telegram = "", stranded = false, holdUntil = 0, warned = false;
 /** Say something in the box on the desk. An answer from Passepartout is held long enough to read. */
 function tell(text: string, bad = false, hold = 0) {
   if (text === telegram || (!bad && !hold && performance.now() < holdUntil)) return;
@@ -254,16 +255,16 @@ function render() {
     b.className = booked?.to === o.r.to ? "booked" : tipped ? "tipped" : "";
     b.disabled = auto || sending || o.doomed || (storm && !moving);
     put(rate, `rate ${storm || o.bps < 0 ? "poor" : "good"}`, storm ? "Closed" : percent(o.bps));
-    put(info, "", `${tipped ? "AI pick · " : ""}${plural(o.r.ledgers, "ledger")} to fly${storm ? "" : ` · you'd have ${money(inPounds(o.out, o.r.to), HOME, true)}`}`);
+    put(info, "", `${tipped ? "AI pick · " : ""}${plural(o.r.ledgers, "ledger")} (${o.r.ledgers * 5} sec)${storm ? "" : ` · you'd have ${money(inPounds(o.out, o.r.to), HOME, true)}`}`);
     if (o.doomed) put(note, "warn", "No way home in time");
-    else put(note, o.tight ? "warn" : "", o.r.to === HOME ? "Ends your trip" : `${o.tight ? "Tight. " : ""}next: ${o.next === STORM ? "closed" : percent(o.next)}`);
+    else put(note, o.tight ? "warn" : "", o.r.to === HOME ? "Ends your trip" : `${o.tight ? "Tight, " : ""}next: ${o.next === STORM ? "closed" : percent(o.next)}`);
   });
 
   if (!sending) {
     // One nudge, while there is still a comfortable way back.
     const spare = LIMIT - at - LEDGERS_HOME[city];
     if (!warned && !auto && run.path.length > 1 && spare <= 16 && spare >= 4) { warned = true; tell(`Time to think about home. The quickest way back from ${CITIES[city].name} takes ${plural(LEDGERS_HOME[city], "ledger")}, and you have ${Math.max(0, left)} left.`, false, 9000); }
-    if (t + (go ? 1 : 0) + LEDGERS_HOME[city] > LIMIT || (list.length > 0 && list.every((o) => o.doomed))) tell(`Stranded. Even the quickest way home from ${CITIES[city].name} lands after ledger 80. Start again and head for home sooner.`, true);
+    if (t + (go ? 1 : 0) + LEDGERS_HOME[city] > LIMIT || (list.length > 0 && list.every((o) => o.doomed))) { stranded = true; tell(auto ? `I've run out of ledgers. No road from ${CITIES[city].name} reaches London by 80. Press Stop watching and show me how it's done.` : `Stranded. Even the quickest way home from ${CITIES[city].name} lands after ledger 80. Start again and head for home sooner.`, true); }
     else if (landed !== run.path.length && go) {
       landed = run.path.length;
       if (run.path.length === 1) tell(auto ? "One moment, I'm reading the board." : "Pick a city. Your money swaps into its currency and you fly there. The clock is running.");
@@ -295,10 +296,11 @@ async function hop(to: number, minOut: bigint) {
     if (run.finished) { void finish(); return; }
     tell(`Off to ${CITIES[to].name} with ${money(run.purse, to)}. Pick your next city now and you'll leave the moment you land.`);
   } catch (e) {
-    sending = false; landed = run.path.length;
+    sending = false; landed = run.path.length; thoughtAt = performance.now() + 1500; // leave the reason up for a moment
     await tickLedger();
     const now = offers().find((o) => o.r.to === to);
-    tell(e instanceof GameError && e.kind === "slippage" && now?.bps === STORM ? STORMY : e instanceof GameError ? e.message : "That didn't go through. Try again.", true);
+    if (auto) tell(now?.bps === STORM ? `A storm closed the road to ${CITIES[to].name} before my swap settled. Nothing was lost. I'll choose again.` : "That swap didn't settle, so my money hasn't moved. I'll choose again.", true);
+    else tell(e instanceof GameError && e.kind === "slippage" && now?.bps === STORM ? STORMY : e instanceof GameError ? e.message : "That didn't go through. Try again.", true);
   }
   render();
 }
@@ -323,7 +325,7 @@ async function begin(live: boolean, name: string, watch = false) {
 }
 
 function enter(r: Run) {
-  run = r; landed = -1; delete $("dep").dataset.ids; telegram = ""; holdUntil = 0; warned = false; tip = null; thoughtAt = 0; booked = null; focus = null; legFrom = r.start;
+  run = r; landed = -1; delete $("dep").dataset.ids; telegram = ""; stranded = false; holdUntil = 0; warned = false; tip = null; thoughtAt = 0; booked = null; focus = null; legFrom = r.start;
   $("flyer").hidden = !auto; $("play").classList.toggle("watching", auto); $("quit").textContent = auto ? "Stop watching" : "Give up and start again";
   $("mode").textContent = engine!.live ? "Live on Stellar testnet" : "Rehearsal, not recorded";
   void chain.then((c) => { if (engine?.address) $<HTMLAnchorElement>("held").href = `${c.EXPLORER}/account/${engine.address}`; });
@@ -376,7 +378,7 @@ function scene(): Scene {
 
 let last = performance.now();
 const seen = new Set<Element>();
-const io = new IntersectionObserver((es) => es.forEach((e) => (e.isIntersecting ? seen.add(e.target) : seen.delete(e.target)))); io.observe(heroGlobe.canvas); io.observe(atlas.canvas);
+const io = new IntersectionObserver((es) => es.forEach((e) => (e.isIntersecting ? seen.add(e.target) : seen.delete(e.target)))); io.observe(heroGlobe.canvas); io.observe(atlas.canvas); io.observe($("live-bars"));
 function frame(t: number) {
   const dt = Math.min(100, t - last); last = t;
   const rim = dark.matches ? "#1b3a5c" : INK; heroGlobe.rimColor = globe.rimColor = rim;
@@ -390,6 +392,21 @@ function frame(t: number) {
     if (seen.has(atlas.canvas)) atlas.draw(journeyScene(dt), dt);
   }
   requestAnimationFrame(frame);
+}
+
+// ------------------------------------------------------------------ live ledgers
+/** The newest ledgers on testnet, with how many transactions each one carried. */
+async function ledgersLive() {
+  if (!document.hidden && seen.has($("live-bars")) && !$("home").hidden) try {
+    const r = await fetch("https://horizon-testnet.stellar.org/ledgers?order=desc&limit=24");
+    if (!r.ok) throw new Error(String(r.status));
+    const rows = ((await r.json())._embedded.records as { sequence: number; successful_transaction_count: number; failed_transaction_count: number; closed_at: string }[]).map((x) => ({ n: x.sequence, tx: x.successful_transaction_count + x.failed_transaction_count, at: Date.parse(x.closed_at) })).reverse();
+    const top = Math.max(1, ...rows.map((x) => x.tx)), last = rows.at(-1)!, gap = Math.round((last.at - rows.at(-2)!.at) / 1000);
+    $("live-count").textContent = String(last.tx);
+    $("live-line").textContent = `in ledger ${last.n.toLocaleString("en-GB")}, ${gap} seconds after the one before.`;
+    $("live-bars").replaceChildren(...rows.map((x) => { const b = el("i"); b.style.height = `${Math.max(6, (x.tx / top) * 100)}%`; b.title = `Ledger ${x.n}: ${x.tx} transactions`; return b; }));
+  } catch { if (!$("live-bars").children.length) $("live-line").textContent = "Stellar testnet didn't answer. Trying again."; }
+  setTimeout(ledgersLive, 5000);
 }
 
 // ------------------------------------------------------------------ the clock
@@ -419,7 +436,7 @@ async function tick() {
       else void hop(o.r.to, o.out);
     }
     render();
-    if (auto && !$("wire-box").classList.contains("bad")) void pilot();
+    if (auto && !stranded) void pilot();
   }
   setTimeout(tick, $("play").hidden ? 4000 : engine?.live ? 1100 : 250);
 }
@@ -488,7 +505,7 @@ globe.canvas.onpointercancel = () => { dragging = null; };
 
 addEventListener("hashchange", show); addEventListener("resize", drawTape);
 document.fonts.ready.then(drawTape);
-footTape(-1); $("foot-clock").textContent = "Stellar testnet"; show(); quotes(); requestAnimationFrame(frame); void tick();
+footTape(-1); $("foot-clock").textContent = "Stellar testnet"; show(); quotes(); setTimeout(ledgersLive, 800); requestAnimationFrame(frame); void tick();
 const lines = wires(); let line = 0; type($("wire"), lines[0]); setInterval(() => { if (!$("home").hidden) type($("wire"), lines[++line % lines.length]); }, 6500);
 
 // Pick up a trip that was under way when the page was closed.
