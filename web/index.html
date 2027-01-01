@@ -29,13 +29,13 @@
     <section class="hero">
       <div class="hero-words">
         <h1>Around the world in 80&nbsp;ledgers</h1>
-        <p class="lead">Leave London with £20,000. Swap your way east through the world's currencies and be home before Stellar closes 80 more ledgers. That's about seven minutes.</p>
+        <p class="lead">Leave London with £20,000. Swap your way east through the world's currencies and be home within 80 ledgers. A ledger is Stellar's tick, one about every five seconds, so you have about seven minutes.</p>
         <form id="leave" novalidate>
           <label for="name">Name on your passport</label>
           <div class="leave-row"><input id="name" name="name" maxlength="16" autocomplete="nickname" autocapitalize="words" spellcheck="false" placeholder="Phileas"><button class="go" type="submit">Leave London</button></div>
           <p class="form-note" id="note" role="status">No wallet, no sign-up. You play with free test money.</p>
         </form>
-        <p class="other"><button class="plain" id="rehearse" type="button">Rehearse, off the record</button><button class="plain" id="watch-hero" type="button" data-guide hidden>Watch the AI fly it</button></p>
+        <p class="other"><button class="plain" id="learn" type="button">How to play</button><button class="plain" id="rehearse" type="button">Rehearse, off the record</button><button class="plain" id="watch-hero" type="button" data-guide hidden>Watch the AI fly it</button></p>
       </div>
       <div class="hero-globe"><canvas id="hero-globe" role="img" aria-label="A turning globe with a balloon travelling east, ringed by 80 marks, one for each ledger"></canvas></div>
     </section>
@@ -141,12 +141,23 @@
       <p class="left" id="left"></p>
       <div class="telegram" id="wire-box"><p class="said" id="telegram" role="status"></p>
         <form class="ask" id="ask" data-guide hidden><input maxlength="200" aria-label="Ask Passepartout, the AI companion" placeholder="Ask Passepartout" autocomplete="off"><button type="submit">Where next?</button></form></div>
-      <div class="departures"><h2 id="dep-title">Departures</h2><ul id="dep"></ul></div>
+      <div class="departures"><h2 id="dep-title">Departures</h2><p class="key">Plus: the swap makes you money. Minus: it costs you.</p><ul id="dep"></ul></div>
       <p class="trail" id="trail"></p>
-      <div class="desk-foot"><span id="mode"></span><button class="plain" id="quit" type="button">Give up and start again</button></div>
+      <div class="desk-foot"><span id="mode"></span><button class="plain" id="learn-desk" type="button">How to play</button><button class="plain" id="quit" type="button">Give up and start again</button></div>
     </section>
   </div>
 </main>
+
+<dialog id="lesson" aria-labelledby="ls-title">
+  <div class="ls-body">
+    <p class="ls-count" id="ls-count"></p>
+    <h2 id="ls-title"></h2>
+    <p class="ls-text" id="ls-text"></p>
+    <div class="ls-stage" id="ls-stage"></div>
+    <p class="ls-said" id="ls-said" role="status"></p>
+    <div class="ls-foot"><button class="plain" id="ls-skip" type="button">Skip</button><button class="go" id="ls-next" type="button">Next</button></div>
+  </div>
+</dialog>
 
 <dialog id="result" aria-labelledby="res-title">
   <canvas id="postcard" width="1200" height="630" role="img" aria-label="Postcard of your route"></canvas>

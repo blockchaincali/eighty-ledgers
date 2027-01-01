@@ -10,6 +10,8 @@ Built for Stellar Hacks: Full Orbit, 1 January 2027.
 
 ## How a trip works
 
+A first trip opens with a four-step lesson, before the clock starts. "How to play" brings it back at any time.
+
 1. Type a name and leave London. The page makes a throwaway testnet account, Friendbot funds it, and it agrees to hold the game's 17 currencies.
 2. Each route out of a city shows its rate, the forecast after that, and how many ledgers it takes. Pick one and your whole purse is swapped into that city's currency, in one transaction. The money is a Stellar asset in your own account, and the trip screen links to it on the explorer.
 3. Choose the next stop while you travel. You leave the moment you land.

@@ -6,12 +6,15 @@ import "@fontsource/spline-sans-mono/latin-600.css";
 import "./style.css";
 import { GameError, RehearsalEngine, STORMY, today, type Engine, type Entry, type Receipt, type Run } from "./engine";
 import { Globe, INK, PAPER, RED, SUN, type Scene } from "./globe";
+import { learned, lesson } from "./lesson";
 import { postcard } from "./postcard";
 import { CITIES, HOME, assetCode, LEDGERS_HOME, LIMIT, ROUTES, SPELL, STORM, convert, decide, inPounds, money, percent, perfectTrip, routesFrom, spellAt, validName, weather } from "./rules";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const el = (tag: string, cls = "", text = "") => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 const still = matchMedia("(prefers-reduced-motion: reduce)"), dark = matchMedia("(prefers-color-scheme: dark)");
+/** Ledgers as time a person can feel. */
+const about = (n: number) => (n * 5 < 55 ? `${n * 5} seconds` : `${Math.round((n * 5) / 60)} ${Math.round((n * 5) / 60) === 1 ? "minute" : "minutes"}`);
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 // The Stellar SDK is large, so the page draws first and loads it alongside.
 const chain = import("./chain");
@@ -184,7 +187,7 @@ function offers() {
   });
 }
 
-let telegram = "", holdUntil = 0;
+let telegram = "", holdUntil = 0, warned = false;
 /** Say something in the box on the desk. An answer from Passepartout is held long enough to read. */
 function tell(text: string, bad = false, hold = 0) {
   if (text === telegram || (!bad && !hold && performance.now() < holdUntil)) return;
@@ -227,7 +230,7 @@ function render() {
   const held = $<HTMLAnchorElement>("held"); held.hidden = !engine?.live;
   held.textContent = `See your ${assetCode(CITIES[city])} on Stellar`;
   const left = LIMIT - t, turn = SPELL - (at % SPELL);
-  $("left").textContent = `${plural(Math.max(0, left), "ledger")} left. ${moving ? `Landing in ${CITIES[city].name} in ${plural(Math.max(1, run.arrives - ledger), "ledger")}.` : `Rates change in ${plural(turn, "ledger")}.`}`;
+  $("left").textContent = `${plural(Math.max(0, left), "ledger")} left, about ${about(Math.max(0, left))}. ${moving ? `Landing in ${CITIES[city].name} in ${plural(Math.max(1, run.arrives - ledger), "ledger")}.` : `Rates change in ${plural(turn, "ledger")}.`}`;
   $("dep-title").textContent = moving ? `Next from ${CITIES[city].name}: pick now, leave on landing` : `Departures from ${CITIES[city].name}`;
   $("trail").textContent = run.path.map((c) => CITIES[c].id).join(" ");
 
@@ -251,16 +254,19 @@ function render() {
     b.className = booked?.to === o.r.to ? "booked" : tipped ? "tipped" : "";
     b.disabled = auto || sending || o.doomed || (storm && !moving);
     put(rate, `rate ${storm || o.bps < 0 ? "poor" : "good"}`, storm ? "Closed" : percent(o.bps));
-    put(info, "", `${tipped ? "AI pick · " : ""}${CITIES[o.r.to].ccy} · ${plural(o.r.ledgers, "ledger")}, lands on ${o.lands}`);
+    put(info, "", `${tipped ? "AI pick · " : ""}${plural(o.r.ledgers, "ledger")} to fly${storm ? "" : ` · you'd have ${money(inPounds(o.out, o.r.to), HOME, true)}`}`);
     if (o.doomed) put(note, "warn", "No way home in time");
-    else put(note, o.tight ? "warn" : "", `${o.tight ? "Tight. " : ""}then ${o.next === STORM ? "closed" : percent(o.next)}`);
+    else put(note, o.tight ? "warn" : "", o.r.to === HOME ? "Ends your trip" : `${o.tight ? "Tight. " : ""}next: ${o.next === STORM ? "closed" : percent(o.next)}`);
   });
 
   if (!sending) {
+    // One nudge, while there is still a comfortable way back.
+    const spare = LIMIT - at - LEDGERS_HOME[city];
+    if (!warned && !auto && run.path.length > 1 && spare <= 16 && spare >= 4) { warned = true; tell(`Time to think about home. The quickest way back from ${CITIES[city].name} takes ${plural(LEDGERS_HOME[city], "ledger")}, and you have ${Math.max(0, left)} left.`, false, 9000); }
     if (t + (go ? 1 : 0) + LEDGERS_HOME[city] > LIMIT || (list.length > 0 && list.every((o) => o.doomed))) tell(`Stranded. Even the quickest way home from ${CITIES[city].name} lands after ledger 80. Start again and head for home sooner.`, true);
     else if (landed !== run.path.length && go) {
       landed = run.path.length;
-      if (run.path.length === 1) tell("Pick a city to the east. A plus means the route pays more than your money is worth, a minus means less.");
+      if (run.path.length === 1) tell("Pick a city. Your money swaps into its currency and you fly there. The clock is running.");
       else if (!booked) { const best = list.filter((o) => o.bps !== STORM && !o.doomed).sort((a, b) => b.bps - a.bps)[0]; tell(`Landed in ${CITIES[city].name}. ${best ? `The best rate out right now is ${CITIES[best.r.to].name} at ${percent(best.bps)}.` : "Every route out is closed. Wait for the weather to change."}`); }
     }
   }
@@ -287,7 +293,7 @@ async function hop(to: number, minOut: bigint) {
     const up = inPounds(run.purse, to) >= before, p = $("purse"); p.classList.remove("up", "down"); void p.offsetWidth; p.classList.add(up ? "up" : "down");
     sending = false;
     if (run.finished) { void finish(); return; }
-    tell(`Off to ${CITIES[to].name} with ${money(run.purse, to)}. Choose your next stop while you travel.`);
+    tell(`Off to ${CITIES[to].name} with ${money(run.purse, to)}. Pick your next city now and you'll leave the moment you land.`);
   } catch (e) {
     sending = false; landed = run.path.length;
     await tickLedger();
@@ -317,7 +323,7 @@ async function begin(live: boolean, name: string, watch = false) {
 }
 
 function enter(r: Run) {
-  run = r; landed = -1; delete $("dep").dataset.ids; telegram = ""; holdUntil = 0; tip = null; thoughtAt = 0; booked = null; focus = null; legFrom = r.start;
+  run = r; landed = -1; delete $("dep").dataset.ids; telegram = ""; holdUntil = 0; warned = false; tip = null; thoughtAt = 0; booked = null; focus = null; legFrom = r.start;
   $("flyer").hidden = !auto; $("play").classList.toggle("watching", auto); $("quit").textContent = auto ? "Stop watching" : "Give up and start again";
   $("mode").textContent = engine!.live ? "Live on Stellar testnet" : "Rehearsal, not recorded";
   void chain.then((c) => { if (engine?.address) $<HTMLAnchorElement>("held").href = `${c.EXPLORER}/account/${engine.address}`; });
@@ -436,11 +442,17 @@ function tryLeave(live: boolean) {
   const name = nameOr();
   if (isPilot(name)) { $("note").textContent = "That name belongs to the AI. Pick another."; $("note").classList.add("bad"); nameBox.focus(); return; }
   if (!validName(name)) { $("note").textContent = "Use 2 to 16 letters, numbers, spaces, - or _."; $("note").classList.add("bad"); nameBox.focus(); return; }
-  void begin(live, name);
+  if (learned()) { void begin(live, name); return; }
+  // Open the test account while they read, so the trip starts as soon as they're ready.
+  if (live) void warmUp();
+  lesson("Start the clock", () => void begin(live, name));
 }
+async function warmUp() { try { const c = await chain; if (c.CONTRACT && !engine) { const e = new c.ChainEngine(); engine = e; await e.prepare(); } } catch { /* leaving will try again, and explain */ } }
 $("leave").onsubmit = (e) => { e.preventDefault(); tryLeave(true); };
 // Fund the test account while they type, so leaving is quick.
-nameBox.addEventListener("focus", async () => { const c = await chain; if (c.CONTRACT && !engine) { const e = new c.ChainEngine(); engine = e; e.prepare().catch(() => {}); } }, { once: true });
+nameBox.addEventListener("focus", () => void warmUp(), { once: true });
+$("learn").onclick = () => lesson("Leave London", () => tryLeave(true));
+$("learn-desk").onclick = () => lesson("Back to the trip", () => { /* still under way */ });
 $("rehearse").onclick = () => tryLeave(false);
 $("again").onclick = $("j-go").onclick = () => tryLeave(true);
 $("watch").onclick = $("watch-hero").onclick = () => void begin(true, PILOT, true);
