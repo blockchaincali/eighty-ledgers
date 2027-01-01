@@ -24,6 +24,8 @@ export interface Scene {
   offers?: { ix: number; bps: number }[];
   focus?: number | null;
   flat?: boolean;
+  /** For the flat map: how far in to look, and how closely to follow the traveller (1) or the whole map (0). */
+  camera?: { zoom: number; follow: number; pad: [number, number] };
   labels?: boolean;
   /** Extra turn in degrees, for idling. */
   spin?: number;
@@ -128,13 +130,22 @@ export class Globe {
 
   private flat(s: Scene, t: [number, number]) {
     const { ctx, w, h } = this;
-    // London on the left edge and on the right: the whole circuit reads left to right.
-    const p = geoNaturalEarth1().rotate([-172, 0]).fitExtent([[8, 8], [w - 8, h - 8]], { type: "Sphere" }).precision(0.4);
+    // Cut the map down the mid-Atlantic, so a circuit from London reads left to right.
+    const cam = s.camera ?? { zoom: 1, follow: 0, pad: [8, 8] as [number, number] };
+    const p = geoNaturalEarth1().rotate([-150, 0]).fitExtent([[8, cam.pad[0]], [w - 8, h - cam.pad[1]]], { type: "Sphere" }).precision(0.4);
+    if (cam.zoom !== 1) {
+      const middle: [number, number] = [w / 2, (cam.pad[0] + h - cam.pad[1]) / 2], b = p(t)!, [tx, ty] = p.translate();
+      const look = [0, 1].map((i) => middle[i] + (b[i] - middle[i]) * cam.follow);
+      // Don't drift far past the map's edge: that would fill the screen with nothing.
+      const half = w / 2 / cam.zoom, left = p([-29.99, 0])![0] + half * 0.55, right = p([-30.01, 0])![0] - half * 0.55;
+      look[0] = left > right ? middle[0] : Math.max(left, Math.min(right, look[0]));
+      p.scale(p.scale() * cam.zoom).translate([middle[0] + (tx - look[0]) * cam.zoom, middle[1] + (ty - look[1]) * cam.zoom]).clipExtent([[-40, -40], [w + 40, h + 40]]);
+    }
     const path = geoPath(p, ctx);
     ctx.beginPath(); path({ type: "Sphere" }); ctx.fillStyle = SEA; ctx.fill();
     ctx.beginPath(); path(graticule); ctx.strokeStyle = "rgba(255,248,228,.1)"; ctx.lineWidth = 1; ctx.stroke();
     ctx.beginPath(); path(land); ctx.fillStyle = LAND; ctx.fill();
-    this.marks(s, t, p, () => true, Math.max(0.72, Math.min(1.1, w / 900)));
+    this.marks(s, t, p, (pt) => { const q = p(pt); return !!q && q[0] > -30 && q[0] < w + 30 && q[1] > -30 && q[1] < h + 60; }, Math.max(0.72, Math.min(1.1, w / 900)) * (1 + Math.log2(cam.zoom) * 0.2));
   }
 
   private leg(p: GeoProjection, a: number, b: number, color: string, width: number, dash: number[] = [], upTo = 1) {

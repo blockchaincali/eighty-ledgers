@@ -29,5 +29,5 @@ export function postcard(target: HTMLCanvasElement, run: Run, live: boolean) {
   ctx.font = '500 21px "Spline Sans Mono"';
   ctx.fillText(run.path.map((c) => CITIES[c].id).join(" "), after, 568, W - after - 40);
   ctx.font = '500 20px "Archivo Variable"'; ctx.fillStyle = "#a9b6c4";
-  ctx.fillText(live ? "Settled on Stellar testnet · blockchaincali.github.io/eighty-ledgers" : "A rehearsal · blockchaincali.github.io/eighty-ledgers", 44, 604);
+  ctx.fillText(`${live ? "Settled on Stellar testnet" : "A rehearsal"} · ${(location.host + location.pathname).replace(/\/$/, "")}`, 44, 604);
 }

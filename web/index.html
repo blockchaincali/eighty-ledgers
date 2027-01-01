@@ -10,8 +10,8 @@
 <meta property="og:title" content="Eighty Ledgers">
 <meta property="og:description" content="Around the world in 80 Stellar ledgers. About seven minutes, starting now.">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://blockchaincali.github.io/eighty-ledgers/">
-<meta property="og:image" content="https://blockchaincali.github.io/eighty-ledgers/share.png">
+<meta property="og:url" content="%SITE%/">
+<meta property="og:image" content="%SITE%/share.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
 <script type="module" src="./src/main.ts"></script>
@@ -47,7 +47,14 @@
         <h2>Today's board</h2>
         <p class="sub" id="board-sub">Everyone gets the same rates and storms until midnight UTC. Best trip counts, play as often as you like.</p>
         <ol id="rows" class="rows"></ol>
-        <canvas id="atlas" class="atlas" role="img" aria-label="Map of every city and the selected trip"></canvas>
+      </div>
+    </section>
+
+    <section class="journey" id="journey" aria-label="Follow a trip across the map">
+      <div class="journey-stage">
+        <canvas id="atlas" role="img" aria-label="Map that follows the selected trip from London, city by city, then shows the whole route"></canvas>
+        <p class="journey-codes" id="j-codes" aria-hidden="true"></p>
+        <div class="journey-words"><h2 id="j-city">London</h2><p id="j-line"></p><button class="go" id="j-go" type="button" hidden>Leave London</button></div>
       </div>
     </section>
 

@@ -30,6 +30,45 @@ const heroGlobe = new Globe($("hero-globe")), atlas = new Globe($("atlas"));
 const tour = perfectTrip(today()).path;
 let chosen: Entry | null = null;
 
+// ------------------------------------------------------------------ the scrolling map
+// Scrolling flies a real trip from the board: close on London at first, a little further out with
+// every leg, until the whole route is in view.
+const journey = $("journey");
+const followed = () => chosen?.path ?? tour;
+let at = 0, chapter = "";
+function journeyScene(dt: number): Scene {
+  const path = followed(), legs = path.length - 1, box = journey.getBoundingClientRect(), room = box.height - innerHeight;
+  const target = still.matches || room < 40 ? 1 : Math.max(0, Math.min(1, -box.top / room));
+  at = still.matches || Math.abs(target - at) < 0.0004 ? target : at + (target - at) * (1 - Math.exp(-dt / 110));
+  // The first stretch rests on London, the last on the finished map.
+  const fly = Math.max(0, Math.min(1, (at - 0.05) / 0.77)), pos = Math.min(legs - 1e-6, fly * legs), leg = Math.floor(pos);
+  // The route leaves one edge of the map and returns on the other. Be fully zoomed out before that.
+  const wrap = path.findIndex((c, i) => i < legs && CITIES[c].lon < -30 && CITIES[path[i + 1]].lon > -30);
+  const out = Math.max(0, Math.min(1, (pos - (wrap < 0 ? legs - 1 : wrap) + 0.5) / 0.65));
+  const progress = Math.min(1, (pos - leg) / 0.8), smooth = out * out * (3 - 2 * out);
+  const zoom = 1 + (5.2 * (1 - fly) ** 1.25 + 0.75) * (1 - smooth);
+  const done = fly >= 1, here = at < 0.05 ? 0 : progress > 0.55 || done ? path[leg + 1] : path[leg];
+  chapterText(path, at < 0.05 ? -1 : done ? legs : leg, here);
+  const small = innerWidth < 700;
+  return { path: at < 0.05 ? [HOME] : path.slice(0, leg + 2), progress: at < 0.05 ? 1 : progress, elapsed: null, flat: true, labels: innerWidth > 620 || zoom > 1.8, camera: { zoom, follow: 1 - smooth, pad: small ? [70, 300] : [56, 190] } };
+}
+function chapterText(path: number[], leg: number, here: number) {
+  const key = `${path}:${leg}:${here}`;
+  if (key === chapter) return;
+  chapter = key;
+  const legs = path.length - 1, done = leg >= legs, who = chosen ? `${chosen.name}'s` : "today's perfect";
+  $("j-city").textContent = done && chosen ? `Home with ${money(chosen.purse, HOME, true)}` : done ? "Home again" : CITIES[here].name;
+  $("j-go").hidden = !done;
+  $("j-city").closest(".journey-words")!.classList.toggle("done", done);
+  const a = CITIES[path[Math.max(0, leg)]], b = CITIES[path[Math.min(legs, leg + 1)]], ride = ROUTES.find((r) => r.from === path[leg] && r.to === path[leg + 1]);
+  type($("j-line"), leg < 0 ? `Keep scrolling to fly ${who} trip.`
+    : done ? (chosen ? `${plural(chosen.ledgers, "ledger")}, ${legs} swaps, every one a transaction on Stellar. Can you beat it?` : `${legs} swaps for a trip that knew every forecast. How close can you get?`)
+    : a.ccy === b.ccy ? `${plural(ride!.ledgers, "ledger")} to ${b.name}, and still in ${assetCode(b)}.`
+    : `${assetCode(a)} becomes ${assetCode(b)}. ${plural(ride!.ledgers, "ledger")} to ${b.name}.`);
+  const now = leg < 0 ? 0 : done ? legs : path[leg + 1] === here ? leg + 1 : leg;
+  $("j-codes").replaceChildren(...path.map((c, i) => el("span", i <= now ? "on" : "", CITIES[c].id)));
+}
+
 function drawTape() {
   const c = $<HTMLCanvasElement>("tape"), dpr = Math.min(devicePixelRatio || 1, 2), w = c.clientWidth, h = c.clientHeight, x = c.getContext("2d")!;
   if (!w) return;
@@ -63,7 +102,8 @@ async function loadBoard() {
       const li = el("li", e.player === me ? "me" : ""), b = el("button") as HTMLButtonElement;
       b.type = "button"; b.setAttribute("aria-pressed", String(i === 0));
       b.append(el("span", "rank", String(i + 1)), el("span", "who", e.name), el("span", "via", e.path.map((p) => CITIES[p].id).join(" ")), el("span", "took", plural(e.ledgers, "ledger")), el("span", "won", money(e.purse, HOME, true)));
-      b.onclick = () => { chosen = e; list.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); };
+      b.title = `Fly ${e.name}'s trip on the map`;
+      b.onclick = () => { chosen = e; journey.scrollIntoView(); list.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); };
       li.append(b); return li;
     }));
     chosen ??= rows[0];
@@ -256,7 +296,7 @@ async function finish() {
   $("res-tx-title").textContent = `See all ${hashes.length} transactions on Stellar`;
   const { EXPLORER } = await chain;
   $("res-tx").replaceChildren(...receipts.map((x, i) => { const li = el("li"), a = el("a", "", i ? `${CITIES[x.run.path[i - 1] ?? 0].name} to ${CITIES[x.run.path[i] ?? 0].name}` : "Left London") as HTMLAnchorElement; a.href = `${EXPLORER}/tx/${x.hash}`; a.target = "_blank"; a.rel = "noopener"; li.append(a); return li; }));
-  $<HTMLAnchorElement>("res-share").href = `https://x.com/intent/post?text=${encodeURIComponent(`I went around the world in ${ledgers} @StellarOrg ledgers and came home with ${money(r.purse, HOME, true)}. Beat that before midnight UTC.`)}&url=${encodeURIComponent("https://blockchaincali.github.io/eighty-ledgers/")}`;
+  $<HTMLAnchorElement>("res-share").href = `https://x.com/intent/post?text=${encodeURIComponent(`I went around the world in ${ledgers} @StellarOrg ledgers and came home with ${money(r.purse, HOME, true)}. Beat that before midnight UTC.`)}&url=${encodeURIComponent(location.origin + location.pathname)}`;
   $<HTMLDialogElement>("result").showModal();
   if (live) {
     try {
@@ -291,7 +331,7 @@ function frame(t: number) {
       const legs = tour.length - 1, cycle = still.matches ? 0.35 : (t / 2600 / legs) % 1.06, pos = Math.min(legs - 0.001, cycle * legs), i = Math.floor(pos);
       heroGlobe.draw({ path: tour.slice(0, i + 2), progress: pos - i, elapsed: Math.min(LIMIT, cycle * LIMIT), labels: true }, dt);
     }
-    if (seen.has(atlas.canvas)) atlas.draw({ path: chosen?.path ?? [HOME], progress: 1, elapsed: null, flat: true, labels: atlas.canvas.clientWidth > 620 }, dt);
+    if (seen.has(atlas.canvas)) atlas.draw(journeyScene(dt), dt);
   }
   requestAnimationFrame(frame);
 }
@@ -342,7 +382,7 @@ $("leave").onsubmit = (e) => { e.preventDefault(); tryLeave(true); };
 // Fund the test account while they type, so leaving is quick.
 nameBox.addEventListener("focus", async () => { const c = await chain; if (c.CONTRACT && !engine) { const e = new c.ChainEngine(); engine = e; e.prepare().catch(() => {}); } }, { once: true });
 $("rehearse").onclick = () => tryLeave(false);
-$("again").onclick = () => tryLeave(true);
+$("again").onclick = $("j-go").onclick = () => tryLeave(true);
 $("quit").onclick = () => { const live = engine!.live; run = null; location.hash = "#/"; if (live) engine = null; $("note").textContent = "Back in London. Ready when you are."; };
 $("flat").onclick = () => { flat = !flat; $("flat").textContent = flat ? "Globe" : "Flat map"; };
 $("res-again").onclick = () => { $<HTMLDialogElement>("result").close(); tryLeave(true); };
