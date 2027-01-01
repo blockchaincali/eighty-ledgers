@@ -6,6 +6,7 @@ import { CITIES, assetCode } from "./rules";
 import { GameError, LATE, SLIPPED, STORMY, type Engine, type Entry, type Passport, type Receipt, type Run } from "./engine";
 
 export const CONTRACT: string = deployment.contract;
+export const ISSUER: string = deployment.issuer;
 export const EXPLORER = "https://stellar.expert/explorer/testnet";
 const server = new rpc.Server(deployment.rpc);
 const contract = CONTRACT ? new Contract(CONTRACT) : null;
@@ -50,6 +51,14 @@ let memoryKey: string | null = null;
 function savedKey(): string | null {
   try { return localStorage.getItem(KEY) ?? memoryKey; } catch { return memoryKey; }
 }
+/** Passepartout signs with a key of his own, so his trips never touch the player's passport. */
+function guideKeypair(): Keypair {
+  const slot = `${KEY}.passepartout`;
+  try { const saved = localStorage.getItem(slot); if (saved) return Keypair.fromSecret(saved); } catch { /* make another */ }
+  const kp = Keypair.random();
+  try { localStorage.setItem(slot, kp.secret()); } catch { /* it lasts for this visit */ }
+  return kp;
+}
 function keypair(): Keypair {
   const saved = savedKey();
   if (saved) { try { return Keypair.fromSecret(saved); } catch { /* damaged: make another */ } }
@@ -78,7 +87,9 @@ function explain(e: unknown): GameError {
 
 export class ChainEngine implements Engine {
   readonly live = true;
-  private kp = keypair();
+  readonly guide: boolean;
+  private kp: Keypair;
+  constructor(guide = false) { this.guide = guide; this.kp = guide ? guideKeypair() : keypair(); }
   private account: Account | null = null;
   private funding: Promise<void> | null = null;
   get address() { return this.kp.publicKey(); }
@@ -105,12 +116,12 @@ export class ChainEngine implements Engine {
   /** A Stellar account says which assets it will hold. Agree to the game's 17 currencies, once. */
   private async trust(fresh = false) {
     const mark = `${this.address}:${deployment.issuer}`;
-    try { if (!fresh && localStorage.getItem(TRUST) === mark) return; } catch { /* private window: agreeing again is harmless */ }
+    try { if (!fresh && localStorage.getItem(TRUST + (this.guide ? ".passepartout" : "")) === mark) return; } catch { /* private window: agreeing again is harmless */ }
     const b = new TransactionBuilder(this.account!, { fee: FEE, networkPassphrase: Networks.TESTNET }).setTimeout(60);
     for (const code of new Set(CITIES.map(assetCode))) b.addOperation(Operation.changeTrust({ asset: new Asset(code, deployment.issuer) }));
     const tx = b.build(); tx.sign(this.kp);
     try { await this.land(tx); } catch (e) { this.account = null; throw e; }
-    try { localStorage.setItem(TRUST, mark); } catch { /* fine */ }
+    try { localStorage.setItem(TRUST + (this.guide ? ".passepartout" : ""), mark); } catch { /* fine */ }
   }
 
   /** Send a signed transaction and wait until a ledger includes it. */

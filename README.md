@@ -2,7 +2,7 @@
 
 **Around the world in 80 Stellar ledgers.** Leave London with £20,000, swap your way east through the world's currencies, and be home before the network closes 80 more ledgers. That's about seven minutes.
 
-**Play it: https://blockchaincali.github.io/eighty-ledgers/** Free test money on Stellar testnet. No wallet, no sign-up.
+**Play it: https://eighty-ledgers.vercel.app** Free test money on Stellar testnet. No wallet, no sign-up.
 
 ![A trip in progress: the globe is ringed by 80 marks, one for each ledger](docs/trip.png)
 
@@ -15,6 +15,8 @@ Built for Stellar Hacks: Full Orbit, 1 January 2027.
 3. Choose the next stop while you travel. You leave the moment you land.
 4. Rates change every 8 ledgers and storms close about one route in nine.
 5. Reach London by ledger 80 and your trip goes on the day's board. Everybody gets the same rates and storms until midnight UTC.
+
+**Passepartout**, the AI companion, can advise you along the way, or fly a whole trip while you watch. [More below](#passepartout-the-ai-companion).
 
 **Rehearse** plays the same rules in the browser with no network, and is never recorded.
 
@@ -59,6 +61,21 @@ People meeting Stellar for the first time. In seven minutes a player makes about
 - **Weather is a hash** of the day, the spell and the route, so it can't be tuned for anyone.
 - The assets are test assets. They are worth nothing and nobody redeems them.
 
+## Passepartout, the AI companion
+
+- **Ask him.** During a trip, press "Where next?" or type a question. He answers from the rates, storms and ledgers you have left, and marks the route he'd take.
+- **Watch him.** "Watch him fly" starts a real trip that the model plays by itself. He has his own testnet key, kept apart from yours, and signs every swap. His trips appear on the board tagged AI.
+- **He can't cheat or move your money.** The model only names a city. [`api/guide.ts`](api/guide.ts) works out the open routes from the game's rules and rejects anything else, the browser signs, and the contract decides. The function holds no Stellar key.
+- **The trip survives an outage.** If the model can't be reached, the house bot's rule picks the next leg and the page says so.
+
+The model runs on [Orbio](https://orbio.so)'s gateway (`anthropic/claude-haiku-5.5` by default), called from a Vercel function.
+
+| Variable | For |
+| --- | --- |
+| `ORBIO_API_KEY` | Turns him on. Without it he is hidden and the game works as before |
+| `ORBIO_BASE_URL`, `ORBIO_MODEL` | Optional: another gateway or model |
+| `GUIDE_DAILY` | Optional: questions a day for each running copy of the function (1,500) |
+
 ## Run it
 
 Needs Node.js 22.18 or newer.
@@ -70,7 +87,7 @@ npm start        # http://localhost:5180, playing on the deployed testnet contra
 ```
 
 ```bash
-npm test                 # 12 tests of the rules, including the contract's own weather values
+npm test                 # 18 tests: the rules, the contract's own weather values, and the AI's limits
 npm run test:contract    # 22 contract tests (needs Rust)
 npm run bot              # plays a whole trip on testnet from the command line
 npm run bot -- --dry     # the same strategy without the network
@@ -84,6 +101,7 @@ To deploy your own: run `stellar contract build` in `contracts/`, then `npm run 
 | `shared/world.json` | Cities, currencies, routes: the one source for both the contract and the site |
 | `web/src/rules.ts` | The same rules in TypeScript, for forecasts and rehearsals |
 | `web/src/chain.ts` | Everything that talks to Stellar |
+| `api/guide.ts` | The AI companion, a Vercel function |
 | `web/src/globe.ts` | The globe, the flat map and the balloon |
 | `scripts/bot.mjs` | The house bot |
 | `.github/workflows/ship.yml` | Tests, deploys the contract if it changed, publishes the site, then plays a real trip to check it |
@@ -92,6 +110,7 @@ To deploy your own: run `stellar contract build` in `contracts/`, then `npm run 
 
 - **The weather can be worked out in advance.** It is a public function, so a program can find the day's perfect trip. The site shows a player only the next forecast, and shows the perfect total after the trip. Boards are for fun and carry no prize.
 - **"House bot" is ours.** It plays once a day, and after each new contract, so the board has a score to beat. It uses only what a player can see. "House test" is also ours, from checking the live site.
+- **Passepartout sees a little more than the trip screen shows:** the best known rate one city further on, still within one forecast. The house bot uses the same.
 - **Names aren't unique.** Each line on the board belongs to an address; anyone can choose any name.
 - **Base exchange rates are a snapshot** from 1 January 2027 ([source](https://open.er-api.com/v6/latest/USD)), fixed in the contract. Premiums and storms are invented.
 - **Testnet resets** from time to time, which clears boards and passports until the contract is deployed again.

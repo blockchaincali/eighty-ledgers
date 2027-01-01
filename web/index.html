@@ -32,10 +32,10 @@
         <p class="lead">Leave London with £20,000. Swap your way east through the world's currencies and be home before Stellar closes 80 more ledgers. That's about seven minutes.</p>
         <form id="leave" novalidate>
           <label for="name">Name on your passport</label>
-          <div class="leave-row"><input id="name" name="name" maxlength="16" autocomplete="nickname" autocapitalize="words" spellcheck="false" placeholder="Passepartout"><button class="go" type="submit">Leave London</button></div>
+          <div class="leave-row"><input id="name" name="name" maxlength="16" autocomplete="nickname" autocapitalize="words" spellcheck="false" placeholder="Phileas"><button class="go" type="submit">Leave London</button></div>
           <p class="form-note" id="note" role="status">No wallet, no sign-up. You play with free test money.</p>
         </form>
-        <button class="plain" id="rehearse" type="button">Or rehearse first, off the record</button>
+        <p class="other"><button class="plain" id="rehearse" type="button">Rehearse, off the record</button><button class="plain" id="watch-hero" type="button" data-guide hidden>Watch the AI fly it</button></p>
       </div>
       <div class="hero-globe"><canvas id="hero-globe" role="img" aria-label="A turning globe with a balloon travelling east, ringed by 80 marks, one for each ledger"></canvas></div>
     </section>
@@ -55,6 +55,22 @@
         <canvas id="atlas" role="img" aria-label="Map that follows the selected trip from London, city by city, then shows the whole route"></canvas>
         <p class="journey-codes" id="j-codes" aria-hidden="true"></p>
         <div class="journey-words"><h2 id="j-city">London</h2><p id="j-line"></p><button class="go" id="j-go" type="button" hidden>Leave London</button></div>
+      </div>
+    </section>
+
+    <section class="band guide" id="guide" data-guide hidden>
+      <div class="wrap guide-grid">
+        <div>
+          <h2>Let Passepartout go first</h2>
+          <p>He's an AI agent with a Stellar test account of his own. He reads today's rates and one forecast ahead, chooses every leg himself, and each swap is a real testnet transaction. Watch him, then beat him.</p>
+          <button class="go" id="watch" type="button">Watch him fly</button>
+        </div>
+        <div class="telegram ask-card">
+          <p class="from">Passepartout <small>AI</small></p>
+          <p class="said" id="home-said" role="status">Ask me anything about today's journey, before you leave.</p>
+          <p class="chips" id="home-chips"><button type="button">Which way out of London?</button><button type="button">How do I avoid being stranded?</button><button type="button">What happens on Stellar?</button></p>
+          <form class="ask" id="home-ask"><input maxlength="200" aria-label="Ask Passepartout" placeholder="Ask Passepartout" autocomplete="off"><button type="submit">Ask</button></form>
+        </div>
       </div>
     </section>
 
@@ -95,20 +111,36 @@
 
     <section class="band again"><div class="wrap"><h2>London, platform one. Ready?</h2><button class="go" type="button" id="again">Leave London</button></div></section>
 
-    <footer><div class="wrap">
-      <p>Eighty Ledgers is a game on Stellar testnet. The money is pretend, the base rates are a snapshot from 1 January 2027, and nothing here is a real quote except the section that says so.</p>
-      <p><a id="contract-link" href="https://stellar.expert/explorer/testnet">Contract</a> <a href="https://github.com/blockchaincali/eighty-ledgers">Source code</a> <a href="#/privacy">Privacy</a></p>
-      <p id="privacy">Privacy: there is no server and no tracking. Your player key stays in this browser. The name you type and your trips are written to a public test network, so don't use your real name. The site talks to Stellar's public servers and to Friendbot, which sees your player address.</p>
-    </div></footer>
+    <footer class="foot">
+      <div class="foot-tape" id="foot-tape" aria-hidden="true"></div>
+      <div class="wrap">
+        <div class="foot-grid">
+          <div class="foot-brand">
+            <a class="logo" href="#/"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="./icon.svg#mark"/></svg><span>Eighty Ledgers</span></a>
+            <p>A seven-minute race around the world, timed and refereed by Stellar.</p>
+            <p class="foot-clock"><span class="clock-dot"></span><span id="foot-clock">Stellar testnet</span></p>
+          </div>
+          <nav aria-label="Play"><h3>Play</h3><a href="#/">Leave London</a><a href="#/board">Today's board</a><a href="#/journey">Follow a trip</a><a href="#/guide" data-guide hidden>Passepartout, the AI</a><a href="#/pass">Your passport</a></nav>
+          <nav aria-label="Learn"><h3>Learn</h3><a href="#/how">How it works</a><a href="#/real">Live Stellar quotes</a><a href="https://github.com/blockchaincali/eighty-ledgers#readme">Read the docs</a><a href="https://developers.stellar.org/docs/learn/fundamentals">About Stellar</a></nav>
+          <nav aria-label="Check it"><h3>Check it</h3><a id="contract-link" href="https://stellar.expert/explorer/testnet">The contract</a><a id="issuer-link" href="https://stellar.expert/explorer/testnet">The locked issuer</a><a href="https://github.com/blockchaincali/eighty-ledgers">Source code</a><a href="https://github.com/blockchaincali/eighty-ledgers/issues">Report a problem</a></nav>
+        </div>
+        <div class="foot-notes">
+          <section id="privacy"><h3>Privacy</h3><p>No accounts and no tracking. Your player key stays in this browser. The name you type and your trips go on a public test network, so don't use your real name. The site talks to Stellar's public servers, and to Friendbot, which sees your player address. If you ask Passepartout something, your question and where you are in the game go through our server to Orbio, which runs the AI. We don't save them, so please don't include anything personal.</p></section>
+          <section><h3>It's a game</h3><p>The money is pretend and the currencies are test assets worth nothing. Base rates are a snapshot from 1 January 2027. Only the live quotes section shows real prices. Nothing here is financial advice.</p></section>
+        </div>
+        <p class="foot-end"><span>Built for Stellar Hacks: Full Orbit, 2027.</span><span>Open source under the <a href="https://github.com/blockchaincali/eighty-ledgers/blob/main/LICENSE">MIT licence</a>. Maps from <a href="https://www.naturalearthdata.com/">Natural Earth</a>.</span></p>
+      </div>
+    </footer>
   </div>
 
   <div id="play" hidden>
     <div class="stage"><canvas id="globe" tabindex="0" role="img" aria-label="Your position on the globe"></canvas>
       <button class="mapkey" id="flat" type="button">Flat map</button></div>
     <section class="desk" aria-label="Your trip">
-      <div class="purse"><p class="purse-amount" id="purse"></p><p class="purse-worth" id="worth"></p><a class="held" id="held" target="_blank" rel="noopener" hidden></a></div>
+      <div class="purse"><p class="flyer" id="flyer" hidden>Passepartout <small>AI</small> is flying</p><p class="purse-amount" id="purse"></p><p class="purse-worth" id="worth"></p><a class="held" id="held" target="_blank" rel="noopener" hidden></a></div>
       <p class="left" id="left"></p>
-      <p class="telegram" id="telegram" role="status"></p>
+      <div class="telegram" id="wire-box"><p class="said" id="telegram" role="status"></p>
+        <form class="ask" id="ask" data-guide hidden><input maxlength="200" aria-label="Ask Passepartout, the AI companion" placeholder="Ask Passepartout" autocomplete="off"><button type="submit">Where next?</button></form></div>
       <div class="departures"><h2 id="dep-title">Departures</h2><ul id="dep"></ul></div>
       <p class="trail" id="trail"></p>
       <div class="desk-foot"><span id="mode"></span><button class="plain" id="quit" type="button">Give up and start again</button></div>

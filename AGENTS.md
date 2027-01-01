@@ -2,7 +2,7 @@
 
 Eighty Ledgers: a seven-minute currency race on Stellar testnet. The [README](README.md) has the full story.
 
-- Live: https://blockchaincali.github.io/eighty-ledgers/ · contract address: `deployments/testnet.json`
+- Live: https://eighty-ledgers.vercel.app (copy: https://blockchaincali.github.io/eighty-ledgers/) · contract address: `deployments/testnet.json`
 - Run: `npm install && npm start` (Node.js 22.18+), http://localhost:5180. No keys or environment variables.
 - Test: `npm test`, `npm run test:contract` (Rust), `npm run bot` (plays a real trip on testnet, 5 to 7 minutes)
 - Change cities or routes only in `shared/world.json`, then `npm run gen:world` and redeploy.

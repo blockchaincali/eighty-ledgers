@@ -6,29 +6,10 @@
 //        npm run bot -- --dry   simulate the same strategy without touching the network
 import fs from "node:fs";
 import { Account, Address, BASE_FEE, Contract, Keypair, Networks, TransactionBuilder, nativeToScVal, scValToNative } from "@stellar/stellar-sdk";
-import { CITIES, HOME, LEDGERS_HOME, LIMIT, STORM, money, routesFrom, spellAt, percent, weather } from "../web/src/rules.ts";
+import { CITIES, HOME, LIMIT, decide, money, percent } from "../web/src/rules.ts";
 import { connect, fund, retry, sleep, submit, trustAll } from "./stellar.mjs";
 
 const LAG = 2; // ledgers that usually pass between landing and the next transaction closing
-
-/** Best next city, looking two legs ahead, leaving enough ledgers to get home. */
-export function decide(day, city, at) {
-  const now = weather(day, spellAt(at));
-  let pick = null;
-  for (const r of routesFrom(city)) {
-    if (now[r.ix] === STORM) continue;
-    const lands = at + r.ledgers, spare = LIMIT - lands - (r.to === HOME ? 0 : LEDGERS_HOME[r.to] + LAG * 4);
-    if (spare < 0 && !(r.to === HOME && lands <= LIMIT)) continue;
-    let next = 0;
-    if (r.to !== HOME && spellAt(lands + 1) <= spellAt(at) + 1) {
-      const then = weather(day, spellAt(lands + 1));
-      next = Math.max(-400, ...routesFrom(r.to).map((x) => (then[x.ix] === STORM ? -400 : then[x.ix])));
-    }
-    const score = now[r.ix] + next * 0.6 - (r.ledgers - 5) * 25;
-    if (!pick || score > pick.score) pick = { to: r.to, bps: now[r.ix], ledgers: r.ledgers, score };
-  }
-  return pick;
-}
 
 async function live() {
   const d = JSON.parse(fs.readFileSync(new URL("../deployments/testnet.json", import.meta.url), "utf8"));

@@ -7,7 +7,7 @@ import "./style.css";
 import { GameError, RehearsalEngine, STORMY, today, type Engine, type Entry, type Receipt, type Run } from "./engine";
 import { Globe, INK, PAPER, RED, SUN, type Scene } from "./globe";
 import { postcard } from "./postcard";
-import { CITIES, HOME, assetCode, LEDGERS_HOME, LIMIT, ROUTES, SPELL, STORM, convert, inPounds, money, percent, perfectTrip, routesFrom, spellAt, validName, weather } from "./rules";
+import { CITIES, HOME, assetCode, LEDGERS_HOME, LIMIT, ROUTES, SPELL, STORM, convert, decide, inPounds, money, percent, perfectTrip, routesFrom, spellAt, validName, weather } from "./rules";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const el = (tag: string, cls = "", text = "") => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
@@ -29,6 +29,21 @@ function type(node: HTMLElement, text: string) {
 const heroGlobe = new Globe($("hero-globe")), atlas = new Globe($("atlas"));
 const tour = perfectTrip(today()).path;
 let chosen: Entry | null = null;
+
+// ------------------------------------------------------------------ Passepartout, the AI companion
+const PILOT = "Passepartout";
+const isPilot = (name: string) => name.trim().toLowerCase() === PILOT.toLowerCase();
+// Only the Vercel site runs the function behind him. The GitHub Pages copy calls across to it.
+const GUIDE = `${location.hostname.endsWith("github.io") ? "https://eighty-ledgers.vercel.app" : ""}/api/guide`;
+interface Advice { reply: string; pick: number | null }
+async function guide(body: { mode: "ask" | "fly"; day: number; at: number; city: number; worth: number; path: number[]; question?: string }): Promise<Advice> {
+  const r = await fetch(GUIDE, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(18_000) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || typeof j.reply !== "string") throw new Error(j.error || "The line to Passepartout is down. Try again in a moment.");
+  return j;
+}
+const troubled = (e: unknown) => ((e as Error).name === "Error" ? (e as Error).message : "The line to Passepartout is down. Try again in a moment.");
+void fetch(GUIDE).then((r) => r.json()).then((j) => { if (j.on) document.querySelectorAll<HTMLElement>("[data-guide]").forEach((e) => { e.hidden = false; }); }).catch(() => { /* the game works without him */ });
 
 // ------------------------------------------------------------------ the scrolling map
 // Scrolling flies a real trip from the board: close on London at first, a little further out with
@@ -101,7 +116,8 @@ async function loadBoard() {
     list.replaceChildren(...rows.slice(0, 10).map((e, i) => {
       const li = el("li", e.player === me ? "me" : ""), b = el("button") as HTMLButtonElement;
       b.type = "button"; b.setAttribute("aria-pressed", String(i === 0));
-      b.append(el("span", "rank", String(i + 1)), el("span", "who", e.name), el("span", "via", e.path.map((p) => CITIES[p].id).join(" ")), el("span", "took", plural(e.ledgers, "ledger")), el("span", "won", money(e.purse, HOME, true)));
+      const who = el("span", "who", e.name); if (isPilot(e.name)) who.append(el("small", "ai", "AI"));
+      b.append(el("span", "rank", String(i + 1)), who, el("span", "via", e.path.map((p) => CITIES[p].id).join(" ")), el("span", "took", plural(e.ledgers, "ledger")), el("span", "won", money(e.purse, HOME, true)));
       b.title = `Fly ${e.name}'s trip on the map`;
       b.onclick = () => { chosen = e; journey.scrollIntoView(); list.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); };
       li.append(b); return li;
@@ -168,8 +184,38 @@ function offers() {
   });
 }
 
-let telegram = "";
-function tell(text: string, bad = false) { if (text === telegram) return; telegram = text; $("telegram").classList.toggle("bad", bad); type($("telegram"), text); }
+let telegram = "", holdUntil = 0;
+/** Say something in the box on the desk. An answer from Passepartout is held long enough to read. */
+function tell(text: string, bad = false, hold = 0) {
+  if (text === telegram || (!bad && !hold && performance.now() < holdUntil)) return;
+  telegram = text; holdUntil = hold ? performance.now() + hold : 0;
+  $("wire-box").classList.toggle("bad", bad); type($("telegram"), text);
+}
+
+let auto = false, thinking = false, thoughtAt = 0, tip: { leg: number; to: number } | null = null;
+const position = () => ({ day: run!.day, at: applies(), city: here(), worth: Math.round(Number(inPounds(run!.purse, here())) / 1e7), path: run!.path });
+async function askOnDesk(question: string) {
+  if (!run || run.finished || thinking) return;
+  const trip = run; thinking = true; $<HTMLButtonElement>("ask").querySelector("button")!.disabled = true;
+  tell("One moment, I'm reading the timetable.", false, 20_000);
+  try {
+    const a = await guide({ mode: "ask", ...position(), question });
+    if (run?.start === trip.start && !run.finished) { tip = a.pick != null && run.path.length === trip.path.length ? { leg: run.path.length, to: a.pick } : null; tell(a.reply, false, 12_000); }
+  } catch (e) { tell(troubled(e), true); }
+  thinking = false; $<HTMLButtonElement>("ask").querySelector("button")!.disabled = false; render();
+}
+/** One decision of a trip Passepartout flies himself. If he can't be reached, the house rule decides. */
+async function pilot() {
+  if (!run || run.finished || thinking || sending || booked || performance.now() - thoughtAt < 2500) return;
+  const trip = run, where = position(); thinking = true; thoughtAt = performance.now();
+  let a: Advice;
+  try { a = await guide({ mode: "fly", ...where }); }
+  catch { const p = decide(where.day, where.city, where.at); a = { reply: p ? `I can't reach the office, so I'm going by the timetable: ${CITIES[p.to].name}.` : "Every road out is closed. We wait.", pick: p?.to ?? null }; }
+  thinking = false;
+  if (!auto || run !== trip) return;
+  tell(a.reply, false, 9000);
+  if (a.pick != null) { tip = { leg: trip.path.length, to: a.pick }; choose(a.pick, true); }
+}
 
 function render() {
   if (!run || run.finished) return;
@@ -201,10 +247,11 @@ function render() {
   const put = (e: Element, cls: string, text: string) => { if (e.className !== cls) e.className = cls; if (e.textContent !== text) e.textContent = text; };
   box.querySelectorAll("button").forEach((b, i) => {
     const o = list[i], storm = o.bps === STORM, [, rate, info, note] = b.children;
-    b.className = booked?.to === o.r.to ? "booked" : "";
-    b.disabled = sending || o.doomed || (storm && !moving);
+    const tipped = tip?.leg === run!.path.length && tip.to === o.r.to;
+    b.className = booked?.to === o.r.to ? "booked" : tipped ? "tipped" : "";
+    b.disabled = auto || sending || o.doomed || (storm && !moving);
     put(rate, `rate ${storm || o.bps < 0 ? "poor" : "good"}`, storm ? "Closed" : percent(o.bps));
-    put(info, "", `${CITIES[o.r.to].ccy} · ${plural(o.r.ledgers, "ledger")}, lands on ${o.lands}`);
+    put(info, "", `${tipped ? "AI pick · " : ""}${CITIES[o.r.to].ccy} · ${plural(o.r.ledgers, "ledger")}, lands on ${o.lands}`);
     if (o.doomed) put(note, "warn", "No way home in time");
     else put(note, o.tight ? "warn" : "", `${o.tight ? "Tight. " : ""}then ${o.next === STORM ? "closed" : percent(o.next)}`);
   });
@@ -219,8 +266,9 @@ function render() {
   }
 }
 
-function choose(to: number) {
-  if (!run || sending) return;
+function choose(to: number, byPilot = false) {
+  if (!run || sending || (auto && !byPilot)) return;
+  if (!byPilot) holdUntil = 0;
   const o = offers().find((x) => x.r.to === to); if (!o || o.doomed) return;
   if (arrived()) { if (o.bps !== STORM) void hop(to, o.out); return; }
   if (booked?.to === to) { booked = null; tell("Booking cancelled. Pick another route."); }
@@ -252,16 +300,16 @@ async function hop(to: number, minOut: bigint) {
 /** Catch up with the newest ledger before describing what went wrong. */
 async function tickLedger() { try { const n = await engine!.ledger(); if (n > ledger) { ledger = n; ledgerAt = performance.now(); } } catch { /* the clock will catch up */ } }
 
-async function begin(live: boolean, name: string) {
-  const note = $("note"), buttons = document.querySelectorAll<HTMLButtonElement>(".go, #rehearse");
+async function begin(live: boolean, name: string, watch = false) {
+  const note = $("note"), buttons = document.querySelectorAll<HTMLButtonElement>(".go, #rehearse, #watch-hero");
   const say = (t: string, bad = false) => { note.textContent = t; note.classList.toggle("bad", bad); };
   buttons.forEach((b) => { b.disabled = true; });
   try {
-    if (live) { const c = await chain; if (!c.CONTRACT) throw new GameError("network", "The testnet contract isn't up yet. You can rehearse meanwhile."); if (!(engine instanceof c.ChainEngine)) engine = new c.ChainEngine(); }
+    if (live) { const c = await chain; if (!c.CONTRACT) throw new GameError("network", "The testnet contract isn't up yet. You can rehearse meanwhile."); if (!(engine instanceof c.ChainEngine) || engine.guide !== watch) engine = new c.ChainEngine(watch); }
     else engine = new RehearsalEngine();
     const r = await engine!.start(name, (s) => say(`${s}…`));
-    try { localStorage.setItem("eighty-ledgers.name", name); } catch { /* fine */ }
-    receipts = [r]; enter(r.run); ledger = Math.max(ledger * Number(live), r.run.start); ledgerAt = performance.now();
+    if (!watch) try { localStorage.setItem("eighty-ledgers.name", name); } catch { /* fine */ }
+    auto = watch; receipts = [r]; enter(r.run); ledger = Math.max(ledger * Number(live), r.run.start); ledgerAt = performance.now();
     say("No wallet, no sign-up. You play with free test money.");
   } catch (e) {
     say(e instanceof GameError ? e.message : "Couldn't reach Stellar testnet. Try again, or rehearse meanwhile.", true); note.scrollIntoView({ block: "center" });
@@ -269,7 +317,8 @@ async function begin(live: boolean, name: string) {
 }
 
 function enter(r: Run) {
-  run = r; landed = -1; delete $("dep").dataset.ids; telegram = ""; booked = null; focus = null; legFrom = r.start;
+  run = r; landed = -1; delete $("dep").dataset.ids; telegram = ""; holdUntil = 0; tip = null; thoughtAt = 0; booked = null; focus = null; legFrom = r.start;
+  $("flyer").hidden = !auto; $("play").classList.toggle("watching", auto); $("quit").textContent = auto ? "Stop watching" : "Give up and start again";
   $("mode").textContent = engine!.live ? "Live on Stellar testnet" : "Rehearsal, not recorded";
   void chain.then((c) => { if (engine?.address) $<HTMLAnchorElement>("held").href = `${c.EXPLORER}/account/${engine.address}`; });
   if (location.hash !== "#/play") location.hash = "#/play"; else show();
@@ -279,19 +328,20 @@ function enter(r: Run) {
 async function finish() {
   const r = run!, ledgers = r.arrives - r.start, live = engine!.live;
   $("dep").replaceChildren(); delete $("dep").dataset.ids; $("dep-title").textContent = "Homeward bound"; $("purse").textContent = money(r.purse, HOME); $("worth").textContent = "All back in pounds"; $("left").textContent = `London on ledger ${ledgers}.`; $("trail").textContent = r.path.map((c) => CITIES[c].id).join(" ");
-  tell(live ? "London sighted. The contract has recorded your time and your fortune." : "London sighted. Just in time for tea.");
+  holdUntil = 0; tell(auto ? "London, and in good time. The contract has my result." : live ? "London sighted. The contract has recorded your time and your fortune." : "London sighted. Just in time for tea.");
   homeward = performance.now();
   await new Promise((d) => setTimeout(d, still.matches ? 300 : 3200));
   if (run !== r) return;
   await document.fonts.ready;
   postcard($("postcard"), r, live);
   const won = Number(r.purse) / 1e7, best = perfectTrip(r.day).purse, fees = receipts.reduce((s, x) => s + x.fee, 0n), swaps = r.path.length - 1;
-  $("res-title").textContent = won >= 20_000 ? `Home with ${money(r.purse, HOME, true)}` : `Home, but lighter: ${money(r.purse, HOME, true)}`;
+  const watched = auto;
+  $("res-title").textContent = watched ? `Passepartout is home with ${money(r.purse, HOME, true)}` : won >= 20_000 ? `Home with ${money(r.purse, HOME, true)}` : `Home, but lighter: ${money(r.purse, HOME, true)}`;
   const line = $("res-line"); line.textContent = live ? "Checking the board…" : "This was a rehearsal, so it isn't on the board. Ready to do it for real?";
   const facts: [string, string][] = [["Ledgers used", `${ledgers} of 80`], ["Currency swaps", String(swaps)], ["Today's perfect trip", `£${Math.round(best).toLocaleString("en-GB")}`]];
   if (live && receipts.length === swaps + 1) facts.push(["Network fees, all in", `${(Number(fees) / 1e7).toFixed(4)} XLM`]);
   $("res-facts").replaceChildren(...facts.map(([k, v]) => { const d = el("div"); d.append(el("dt", "", k), el("dd", "", v)); return d; }));
-  $("res-again").textContent = live ? "Go again" : "Play it for real";
+  $("res-again").textContent = watched ? "Beat him" : live ? "Go again" : "Play it for real"; $("res-share").hidden = watched;
   const hashes = receipts.filter((x) => x.hash), det = $("res-tx").parentElement as HTMLDetailsElement; det.hidden = !hashes.length; det.open = false;
   $("res-tx-title").textContent = `See all ${hashes.length} transactions on Stellar`;
   const { EXPLORER } = await chain;
@@ -302,7 +352,7 @@ async function finish() {
     try {
       const c = await chain, rows = await c.board(r.day), i = rows.findIndex((e) => e.player === engine!.address);
       const mine = rows[i];
-      line.textContent = i < 0 ? "Not quite enough for today's board. The top 25 stay on it." : mine.purse === r.purse ? `That puts you number ${i + 1} on today's board${rows.length > 1 ? ` of ${rows.length}` : ""}.` : `Your best today is still ${money(mine.purse, HOME, true)}, number ${i + 1} on the board.`;
+      line.textContent = i < 0 ? "Not quite enough for today's board. The top 25 stay on it." : mine.purse === r.purse ? `That puts ${watched ? "him" : "you"} number ${i + 1} on today's board${rows.length > 1 ? ` of ${rows.length}` : ""}.` : `${watched ? "His" : "Your"} best today is still ${money(mine.purse, HOME, true)}, number ${i + 1} on the board.`;
     } catch { line.textContent = "Recorded on Stellar. The board couldn't be loaded just now."; }
   }
 }
@@ -337,6 +387,13 @@ function frame(t: number) {
 }
 
 // ------------------------------------------------------------------ the clock
+/** Eighty marks across the footer. One lights with each ledger, then the count starts again. */
+function footTape(n: number) {
+  const box = $("foot-tape"), lit = n % LIMIT;
+  if (!box.children.length) box.append(...Array.from({ length: LIMIT }, () => el("i")));
+  [...box.children].forEach((m, i) => m.classList.toggle("on", i <= lit));
+  $("foot-clock").textContent = `Ledger ${n.toLocaleString("en-GB")} just closed`;
+}
 async function tick() {
   try {
     const src = run && !$("play").hidden && engine ? engine.ledger() : (await chain).latestLedger();
@@ -345,6 +402,7 @@ async function tick() {
       ledger = n; ledgerAt = performance.now();
       const c = document.querySelector(".clock")!; c.classList.remove("tick"); void (c as HTMLElement).offsetWidth; c.classList.add("tick");
     }
+    footTape(n);
     $("clock").textContent = engine && !engine.live && !$("play").hidden ? "Rehearsal clock" : `Ledger ${n.toLocaleString("en-GB")}`;
   } catch { $("clock").textContent = "Testnet offline"; }
   if (run && !run.finished && !$("play").hidden) {
@@ -355,6 +413,7 @@ async function tick() {
       else void hop(o.r.to, o.out);
     }
     render();
+    if (auto && !$("wire-box").classList.contains("bad")) void pilot();
   }
   setTimeout(tick, $("play").hidden ? 4000 : engine?.live ? 1100 : 250);
 }
@@ -367,7 +426,7 @@ function show() {
   if (playing) { scrollTo(0, 0); render(); return; }
   const dlg = $<HTMLDialogElement>("result"); if (dlg.open) dlg.close();
   drawTape(); void loadBoard(); void loadPassport();
-  const part = location.hash.slice(2); if (part) document.getElementById(part)?.scrollIntoView(); 
+  const part = location.hash.slice(2); if (part) document.getElementById(part)?.scrollIntoView(); else scrollTo(0, 0);
 }
 
 const nameBox = $<HTMLInputElement>("name");
@@ -375,6 +434,7 @@ try { nameBox.value = localStorage.getItem("eighty-ledgers.name") ?? ""; } catch
 const nameOr = () => nameBox.value.trim() || "Traveller";
 function tryLeave(live: boolean) {
   const name = nameOr();
+  if (isPilot(name)) { $("note").textContent = "That name belongs to the AI. Pick another."; $("note").classList.add("bad"); nameBox.focus(); return; }
   if (!validName(name)) { $("note").textContent = "Use 2 to 16 letters, numbers, spaces, - or _."; $("note").classList.add("bad"); nameBox.focus(); return; }
   void begin(live, name);
 }
@@ -383,10 +443,24 @@ $("leave").onsubmit = (e) => { e.preventDefault(); tryLeave(true); };
 nameBox.addEventListener("focus", async () => { const c = await chain; if (c.CONTRACT && !engine) { const e = new c.ChainEngine(); engine = e; e.prepare().catch(() => {}); } }, { once: true });
 $("rehearse").onclick = () => tryLeave(false);
 $("again").onclick = $("j-go").onclick = () => tryLeave(true);
-$("quit").onclick = () => { const live = engine!.live; run = null; location.hash = "#/"; if (live) engine = null; $("note").textContent = "Back in London. Ready when you are."; };
+$("watch").onclick = $("watch-hero").onclick = () => void begin(true, PILOT, true);
+$("ask").onsubmit = (e) => { e.preventDefault(); const box = $("ask").querySelector("input")!; void askOnDesk(box.value.trim()); box.value = ""; box.blur(); };
+$("ask").querySelector("input")!.oninput = (e) => { $("ask").querySelector("button")!.textContent = (e.target as HTMLInputElement).value.trim() ? "Ask" : "Where next?"; };
+let asking = false;
+async function askAtHome(question: string) {
+  if (!question || asking) return;
+  asking = true; type($("home-said"), "One moment, I'm reading the timetable.");
+  try { type($("home-said"), (await guide({ mode: "ask", day: today(), at: 1, city: HOME, worth: 20_000, path: [HOME], question })).reply); } catch (e) { type($("home-said"), troubled(e)); }
+  asking = false;
+}
+$("home-chips").querySelectorAll("button").forEach((b) => { b.onclick = () => void askAtHome(b.textContent!); });
+$("home-ask").onsubmit = (e) => { e.preventDefault(); const box = $("home-ask").querySelector("input")!; void askAtHome(box.value.trim()); box.value = ""; };
+// A link to the part already in the address bar should still go there.
+document.addEventListener("click", (e) => { const a = (e.target as Element).closest?.<HTMLAnchorElement>('a[href^="#/"]'); if (a && a.getAttribute("href") === (location.hash || "#/")) { e.preventDefault(); show(); } });
+$("quit").onclick = () => { const live = engine!.live; run = null; auto = false; location.hash = "#/"; if (live) engine = null; $("note").textContent = "Back in London. Ready when you are."; };
 $("flat").onclick = () => { flat = !flat; $("flat").textContent = flat ? "Globe" : "Flat map"; };
 $("res-again").onclick = () => { $<HTMLDialogElement>("result").close(); tryLeave(true); };
-$("res-board").onclick = () => { $<HTMLDialogElement>("result").close(); run = null; location.hash = "#/board"; };
+$("res-board").onclick = () => { $<HTMLDialogElement>("result").close(); run = null; auto = false; location.hash = "#/board"; };
 $("res-save").onclick = () => $<HTMLCanvasElement>("postcard").toBlob((b) => { if (!b) return; const a = el("a") as HTMLAnchorElement; a.href = URL.createObjectURL(b); a.download = "eighty-ledgers.png"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); });
 $("usd").oninput = quotes;
 
@@ -402,12 +476,12 @@ globe.canvas.onpointercancel = () => { dragging = null; };
 
 addEventListener("hashchange", show); addEventListener("resize", drawTape);
 document.fonts.ready.then(drawTape);
-show(); quotes(); requestAnimationFrame(frame); void tick();
+footTape(-1); $("foot-clock").textContent = "Stellar testnet"; show(); quotes(); requestAnimationFrame(frame); void tick();
 const lines = wires(); let line = 0; type($("wire"), lines[0]); setInterval(() => { if (!$("home").hidden) type($("wire"), lines[++line % lines.length]); }, 6500);
 
 // Pick up a trip that was under way when the page was closed.
 void chain.then(async (c) => {
-  $<HTMLAnchorElement>("contract-link").href = `${c.EXPLORER}/contract/${c.CONTRACT}`;
+  $<HTMLAnchorElement>("contract-link").href = `${c.EXPLORER}/contract/${c.CONTRACT}`; $<HTMLAnchorElement>("issuer-link").href = `${c.EXPLORER}/account/${c.ISSUER}`;
   if (!c.CONTRACT || !c.savedPlayer()) return;
   const e = new c.ChainEngine(), [r, now] = await Promise.all([e.resume(), e.ledger()]);
   if (!r || r.finished || run || now - r.start + LEDGERS_HOME[r.path.at(-1)!] > LIMIT) return;

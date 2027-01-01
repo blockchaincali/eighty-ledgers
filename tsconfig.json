@@ -4,5 +4,5 @@
     "strict": true, "noUnusedLocals": true, "resolveJsonModule": true, "skipLibCheck": true, "noEmit": true,
     "allowImportingTsExtensions": true, "types": ["vite/client", "node"]
   },
-  "include": ["web/src", "web/test", "vite.config.ts"]
+  "include": ["web/src", "web/test", "api", "vite.config.ts"]
 }

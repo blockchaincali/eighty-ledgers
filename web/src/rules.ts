@@ -64,6 +64,23 @@ export const LEDGERS_HOME: number[] = (() => {
   return d;
 })();
 
+export interface Option { to: number; bps: number; next: number; ledgers: number; lands: number; spare: number; onward: { to: number; bps: number } | null }
+/** Open routes that can still reach London in time, with what is known one forecast ahead. */
+export function options(day: number, city: number, at: number): Option[] {
+  const now = weather(day, spellAt(at)), next = weather(day, spellAt(at) + 1);
+  return routesFrom(city).filter((r) => now[r.ix] !== STORM).map((r) => {
+    const lands = at + r.ledgers, leaves = spellAt(lands + 1), then = r.to !== HOME && leaves <= spellAt(at) + 1 ? weather(day, leaves) : null;
+    const onward = then ? routesFrom(r.to).filter((x) => then[x.ix] !== STORM).map((x) => ({ to: x.to, bps: then[x.ix] })).sort((a, b) => b.bps - a.bps)[0] ?? null : null;
+    return { to: r.to, bps: now[r.ix], next: next[r.ix], ledgers: r.ledgers, lands, spare: LIMIT - lands - (r.to === HOME ? 0 : LEDGERS_HOME[r.to]), onward };
+  }).filter((o) => o.spare >= 0);
+}
+
+/** The house bot's rule of thumb: the best rate two legs ahead, with ledgers kept back to get home. */
+export function decide(day: number, city: number, at: number): { to: number; bps: number; ledgers: number } | null {
+  const now = spellAt(at), score = (o: Option) => o.bps + (o.to !== HOME && spellAt(o.lands + 1) <= now + 1 ? Math.max(-400, o.onward?.bps ?? -400) : 0) * 0.6 - (o.ledgers - 5) * 25;
+  return options(day, city, at).filter((o) => o.to === HOME || o.spare >= 8).sort((a, b) => score(b) - score(a))[0] ?? null;
+}
+
 /** The richest possible trip on a day for someone who knew every forecast in advance, leaving at
  *  ledger 1. Used only to show, after a trip, how close it came. */
 export function perfectTrip(day: number): { purse: number; path: number[] } {
