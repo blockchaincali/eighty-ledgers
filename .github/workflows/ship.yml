@@ -1,0 +1,84 @@
+# Test everything, deploy the contract to testnet if its code changed, publish the site, then play a
+# full trip on testnet to prove the whole thing works.
+name: Ship
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+
+concurrency: { group: ship, cancel-in-progress: false }
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: node scripts/gen-world.mjs && git diff --exit-code contracts/race/src/world.rs
+
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable && rustup target add wasm32v1-none
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: contracts }
+      - run: cargo test --locked
+        working-directory: contracts
+      - name: Install Stellar CLI
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download -R stellar/stellar-cli --pattern 'stellar-cli-*-x86_64-unknown-linux-gnu.tar.gz' -D /tmp/stellar
+          tar -xzf /tmp/stellar/*.tar.gz -C /tmp/stellar && sudo install /tmp/stellar/stellar /usr/local/bin/stellar
+      - name: Build the contract
+        working-directory: contracts
+        run: stellar contract build --package eighty-race --optimize --out-dir ../out --meta source_repo=github:${{ github.repository }}
+      - uses: actions/upload-artifact@v4
+        with: { name: wasm, path: out/*.wasm }
+
+  deploy:
+    needs: [test, contract]
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.pages.outputs.page_url }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/download-artifact@v4
+        with: { name: wasm, path: out }
+      - run: npm ci
+      - name: Deploy the contract if it changed
+        run: node scripts/deploy.mjs out/*.wasm
+      - name: Record the address
+        run: |
+          git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add deployments && (git diff --cached --quiet || (git commit -m "Record the testnet deployment" && git pull --rebase && git push))
+      - run: npm run build
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: dist }
+      - id: pages
+        uses: actions/deploy-pages@v4
+
+  trip:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run bot

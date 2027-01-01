@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Eighty Ledgers: around the world on Stellar</title>
+<meta name="description" content="Leave London with £20,000, swap through the world's currencies and be home within 80 Stellar ledgers. A seven-minute race refereed by a smart contract. Free test money, no wallet.">
+<meta name="theme-color" content="#f8c537" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d2138" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="Eighty Ledgers">
+<meta property="og:description" content="Around the world in 80 Stellar ledgers. About seven minutes, starting now.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://blockchaincali.github.io/eighty-ledgers/">
+<meta property="og:image" content="https://blockchaincali.github.io/eighty-ledgers/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<script type="module" src="./src/main.ts"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the game</a>
+<header class="top">
+  <a class="logo" href="#/" aria-label="Eighty Ledgers, home"><svg viewBox="0 0 40 40" aria-hidden="true"><use href="./icon.svg#mark"/></svg><span>Eighty Ledgers</span></a>
+  <nav aria-label="Main"><a href="#/board">Today's board</a><a href="#/how">How it works</a><a href="https://github.com/blockchaincali/eighty-ledgers">Code</a></nav>
+  <p class="clock" title="The newest ledger on Stellar testnet"><span class="clock-dot"></span><span id="clock">Stellar testnet</span></p>
+</header>
+
+<main id="main">
+  <div id="home">
+    <section class="hero">
+      <div class="hero-words">
+        <h1>Around the world in 80&nbsp;ledgers</h1>
+        <p class="lead">Leave London with £20,000. Swap your way east through the world's currencies and be home before Stellar closes 80 more ledgers. That's about seven minutes.</p>
+        <form id="leave" novalidate>
+          <label for="name">Name on your passport</label>
+          <div class="leave-row"><input id="name" name="name" maxlength="16" autocomplete="nickname" autocapitalize="words" spellcheck="false" placeholder="Passepartout"><button class="go" type="submit">Leave London</button></div>
+          <p class="form-note" id="note" role="status">No wallet, no sign-up. You play with free test money.</p>
+        </form>
+        <button class="plain" id="rehearse" type="button">Or rehearse first, off the record</button>
+      </div>
+      <div class="hero-globe"><canvas id="hero-globe" role="img" aria-label="A turning globe with a balloon travelling east, ringed by 80 marks, one for each ledger"></canvas></div>
+    </section>
+
+    <section class="wire" aria-label="Today's conditions"><p><b>Today's wire</b> <span id="wire"></span></p></section>
+
+    <section class="band board" id="board">
+      <div class="wrap">
+        <h2>Today's board</h2>
+        <p class="sub" id="board-sub">Everyone gets the same rates and storms until midnight UTC. Best trip counts, play as often as you like.</p>
+        <ol id="rows" class="rows"></ol>
+        <canvas id="atlas" class="atlas" role="img" aria-label="Map of every city and the selected trip"></canvas>
+      </div>
+    </section>
+
+    <section class="band how" id="how">
+      <div class="wrap">
+        <h2>The ledger is the clock</h2>
+        <div class="how-grid">
+          <div><h3>Every leg is a payment</h3><p>Pick a city and your whole purse is swapped into its money in one transaction. It settles in the next ledger, about five seconds later.</p></div>
+          <div><h3>Good rates don't last</h3><p>Some routes pay more than the money is worth, some pay less. Rates change every eight ledgers, and storms close about one route in nine.</p></div>
+          <div><h3>Nobody can cheat the time</h3><p>A contract on Stellar holds your purse, checks each arrival and keeps score. The website can't add a ledger, and neither can we.</p></div>
+        </div>
+        <canvas id="tape" class="tape" role="img" aria-label="80 marks grouped in eights; rates change at each group"></canvas>
+      </div>
+    </section>
+
+    <section class="band real" id="real">
+      <div class="wrap real-grid">
+        <div>
+          <h2>The real thing works the same way</h2>
+          <p>The game's swaps copy Stellar path payments: send one currency, have another arrive, and set the least you'll accept. If the rate slips below that, nothing moves. These are live quotes from Stellar's main network, right now.</p>
+        </div>
+        <div class="quote">
+          <label for="usd">Send <output id="usd-out">100</output> USDC</label>
+          <input id="usd" type="range" min="10" max="1000" step="10" value="100">
+          <dl id="quotes"><div><dt>Euro <small>EURC</small></dt><dd data-code="EURC">…</dd></div><div><dt>Argentine peso <small>ARS</small></dt><dd data-code="ARS">…</dd></div><div><dt>Brazilian real <small>BRL</small></dt><dd data-code="BRL">…</dd></div></dl>
+          <p class="fine" id="quote-note">Quotes only. Nothing is sent.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="band pass" id="pass">
+      <div class="wrap">
+        <h2>Your passport</h2>
+        <p class="sub" id="pass-sub">Eighteen cities to stamp. One trip can't reach them all.</p>
+        <ul id="stamps" class="stamps"></ul>
+      </div>
+    </section>
+
+    <section class="band again"><div class="wrap"><h2>London, platform one. Ready?</h2><button class="go" type="button" id="again">Leave London</button></div></section>
+
+    <footer><div class="wrap">
+      <p>Eighty Ledgers is a game on Stellar testnet. The money is pretend, the base rates are a snapshot from 1 January 2027, and nothing here is a real quote except the section that says so.</p>
+      <p><a id="contract-link" href="https://stellar.expert/explorer/testnet">Contract</a> <a href="https://github.com/blockchaincali/eighty-ledgers">Source code</a> <a href="#/privacy">Privacy</a></p>
+      <p id="privacy">Privacy: there is no server and no tracking. Your player key stays in this browser. The name you type and your trips are written to a public test network, so don't use your real name. The site talks to Stellar's public servers and to Friendbot, which sees your player address.</p>
+    </div></footer>
+  </div>
+
+  <div id="play" hidden>
+    <div class="stage"><canvas id="globe" tabindex="0" role="img" aria-label="Your position on the globe"></canvas>
+      <button class="mapkey" id="flat" type="button">Flat map</button></div>
+    <section class="desk" aria-label="Your trip">
+      <div class="purse"><p class="purse-amount" id="purse"></p><p class="purse-worth" id="worth"></p></div>
+      <p class="left" id="left"></p>
+      <p class="telegram" id="telegram" role="status"></p>
+      <div class="departures"><h2 id="dep-title">Departures</h2><ul id="dep"></ul></div>
+      <p class="trail" id="trail"></p>
+      <div class="desk-foot"><span id="mode"></span><button class="plain" id="quit" type="button">Give up and start again</button></div>
+    </section>
+  </div>
+</main>
+
+<dialog id="result" aria-labelledby="res-title">
+  <canvas id="postcard" width="1200" height="630" role="img" aria-label="Postcard of your route"></canvas>
+  <div class="res-body">
+    <h2 id="res-title"></h2>
+    <p id="res-line"></p>
+    <dl id="res-facts"></dl>
+    <div class="res-actions"><button class="go" id="res-again" type="button">Go again</button><button class="second" id="res-save" type="button">Save postcard</button><a class="second" id="res-share" target="_blank" rel="noopener">Share on X</a><button class="plain" id="res-board" type="button">See the board</button></div>
+    <details><summary id="res-tx-title"></summary><ol id="res-tx"></ol></details>
+  </div>
+</dialog>
+</body>
+</html>

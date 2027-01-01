@@ -1,0 +1,362 @@
+import "@fontsource/alfa-slab-one/latin-400.css";
+import "@fontsource-variable/archivo/index.css";
+import "@fontsource/spline-sans-mono/latin-400.css";
+import "@fontsource/spline-sans-mono/latin-500.css";
+import "@fontsource/spline-sans-mono/latin-600.css";
+import "./style.css";
+import { GameError, RehearsalEngine, today, type Engine, type Entry, type Receipt, type Run } from "./engine";
+import { Globe, INK, PAPER, RED, SUN, type Scene } from "./globe";
+import { postcard } from "./postcard";
+import { CITIES, HOME, LEDGERS_HOME, LIMIT, ROUTES, SPELL, STORM, convert, inPounds, money, percent, perfectTrip, routesFrom, spellAt, validName, weather } from "./rules";
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const el = (tag: string, cls = "", text = "") => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+const still = matchMedia("(prefers-reduced-motion: reduce)"), dark = matchMedia("(prefers-color-scheme: dark)");
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+// The Stellar SDK is large, so the page draws first and loads it alongside.
+const chain = import("./chain");
+
+// ------------------------------------------------------------------ typed lines
+const typing = new WeakMap<HTMLElement, number>();
+function type(node: HTMLElement, text: string) {
+  clearInterval(typing.get(node));
+  if (still.matches) { node.textContent = text; return; }
+  let i = 0; node.textContent = "";
+  typing.set(node, window.setInterval(() => { node.textContent = text.slice(0, (i += 2)); if (i >= text.length) clearInterval(typing.get(node)); }, 22));
+}
+
+// ------------------------------------------------------------------ home
+const heroGlobe = new Globe($("hero-globe")), atlas = new Globe($("atlas"));
+const tour = perfectTrip(today()).path;
+let chosen: Entry | null = null;
+
+function drawTape() {
+  const c = $<HTMLCanvasElement>("tape"), dpr = Math.min(devicePixelRatio || 1, 2), w = c.clientWidth, h = c.clientHeight, x = c.getContext("2d")!;
+  if (!w) return;
+  c.width = w * dpr; c.height = h * dpr; x.scale(dpr, dpr);
+  for (let i = 0; i < LIMIT; i++) {
+    const turn = i % SPELL === 0, at = (i + 0.5) * (w / LIMIT);
+    x.fillStyle = turn ? SUN : "rgba(255,248,228,.55)";
+    x.fillRect(at - Math.min(3, w / 300), turn ? 0 : 16, Math.min(6, w / 150), turn ? 48 : 32);
+    if (turn && (w > 600 || i % 16 === 0)) { x.font = '500 14px "Spline Sans Mono"'; x.textAlign = i ? "center" : "left"; x.fillStyle = PAPER; x.fillText(String(i), i ? at : 0, 68); }
+  }
+}
+
+function wires(): string[] {
+  const day = today(), w = weather(day, 1), by = ROUTES.map((r) => ({ r, bps: w[r.ix] }));
+  const open = by.filter((x) => x.bps !== STORM).sort((a, b) => b.bps - a.bps), shut = by.filter((x) => x.bps === STORM);
+  const leg = (r: typeof ROUTES[number]) => `${CITIES[r.from].name} to ${CITIES[r.to].name}`;
+  return [
+    `From ledger 8, ${leg(open[0].r)} pays ${percent(open[0].bps)}.`,
+    shut.length ? `Storm warning: ${leg(shut[0].r)} closes at ledger 8.` : "Clear skies at ledger 8.",
+    `Avoid ${leg(open.at(-1)!.r)} at ledger 8: ${percent(open.at(-1)!.bps)}.`,
+  ];
+}
+
+async function loadBoard() {
+  const list = $("rows"), say = (t: string) => { const li = el("li", "empty", t); list.replaceChildren(li); };
+  if (!list.children.length) say("Fetching the board from Stellar…");
+  try {
+    const c = await chain, rows = await c.board(today()), me = c.savedPlayer();
+    if (!rows.length) { say("Nobody is home yet today. The top of the board is yours for the taking."); return; }
+    list.replaceChildren(...rows.slice(0, 10).map((e, i) => {
+      const li = el("li", e.player === me ? "me" : ""), b = el("button") as HTMLButtonElement;
+      b.type = "button"; b.setAttribute("aria-pressed", String(i === 0));
+      b.append(el("span", "rank", String(i + 1)), el("span", "who", e.name), el("span", "via", e.path.map((p) => CITIES[p].id).join(" ")), el("span", "took", plural(e.ledgers, "ledger")), el("span", "won", money(e.purse, HOME, true)));
+      b.onclick = () => { chosen = e; list.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); };
+      li.append(b); return li;
+    }));
+    chosen ??= rows[0];
+  } catch { say("The board couldn't be loaded from Stellar testnet. Reload to try again."); }
+}
+
+function stamp(i: number, got: boolean): SVGElement {
+  const c = CITIES[i], turn = ((i * 47) % 23) - 11, color = got ? [RED, "#17707a", dark.matches ? SUN : INK][i % 3] : "currentColor";
+  const shapes = ['<circle cx="50" cy="50" r="45"/><circle cx="50" cy="50" r="38"/>', '<rect x="6" y="18" width="88" height="64" rx="5"/><rect x="12" y="24" width="76" height="52" rx="2"/>', '<path d="M50 4 96 50 50 96 4 50Z"/><path d="M50 14 86 50 50 86 14 50Z"/>'];
+  const t = document.createElement("template");
+  t.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(${turn} 50 50)" fill="none" stroke="${color}" stroke-width="${got ? 3.4 : 1.6}" ${got ? "" : 'stroke-dasharray="4 4"'}>${shapes[i % 3]}<text x="50" y="57" text-anchor="middle" fill="${color}" stroke="none" font-family="Alfa Slab One" font-size="21">${c.id}</text></g></svg>`;
+  return t.content.firstElementChild as SVGElement;
+}
+async function loadPassport() {
+  const show = (stamps: number) => $("stamps").replaceChildren(...CITIES.map((c, i) => { const got = Boolean(stamps >> i & 1), li = el("li", got ? "" : "no"); li.append(stamp(i, got), el("span", "", c.name)); li.title = got ? `${c.name}: visited` : `${c.name}: not yet`; return li; }));
+  show(0);
+  try {
+    const c = await chain, me = c.savedPlayer(); if (!me) return;
+    const p = await c.passport(me); if (!p.departures) return;
+    show(p.stamps);
+    const n = p.stamps.toString(2).replaceAll("0", "").length;
+    $("pass-sub").textContent = `${n} of ${CITIES.length} cities stamped. ${p.circuits ? `${plural(p.circuits, "circuit")} completed, best ${money(p.best, HOME, true)}${p.streak > 1 ? `, ${p.streak} days in a row` : ""}.` : "No completed circuit yet."}`;
+  } catch { /* the blank passport stays */ }
+}
+
+const MAIN = { USDC: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN", EURC: "GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2", ARS: "GCYE7C77EB5AWAA25R5XMWNI2EDOKTTFTTPZKM2SR5DI4B4WFD52DARS", BRL: "GDVKY2GU2DRXWTBEYJJWSFXIGBZV6AZNBVVSUHEPZI54LIS6BA7DVVSP" };
+let quoteTimer = 0, quoteRound = 0;
+function quotes() {
+  const amount = $<HTMLInputElement>("usd").value; $("usd-out").textContent = amount;
+  clearTimeout(quoteTimer);
+  quoteTimer = window.setTimeout(async () => {
+    const round = ++quoteRound;
+    const to = (["EURC", "ARS", "BRL"] as const).map((c) => `${c}:${MAIN[c]}`).join(",");
+    try {
+      const r = await fetch(`https://horizon.stellar.org/paths/strict-send?source_asset_type=credit_alphanum4&source_asset_code=USDC&source_asset_issuer=${MAIN.USDC}&source_amount=${amount}&destination_assets=${encodeURIComponent(to)}`);
+      if (!r.ok) throw new Error(String(r.status));
+      const found = new Map<string, number>();
+      for (const p of (await r.json())._embedded.records) found.set(p.destination_asset_code, Math.max(found.get(p.destination_asset_code) ?? 0, Number(p.destination_amount)));
+      if (round !== quoteRound) return;
+      document.querySelectorAll<HTMLElement>("#quotes dd").forEach((d) => { const v = found.get(d.dataset.code!); d.textContent = v ? v.toLocaleString("en-GB", { maximumFractionDigits: 2, minimumFractionDigits: 2 }) : "no path"; });
+      $("quote-note").textContent = `Quoted at ${new Date().toLocaleTimeString("en-GB")}. Quotes only, nothing is sent.`;
+    } catch { if (round === quoteRound) $("quote-note").textContent = "Stellar's main network didn't answer. Move the slider to ask again."; }
+  }, 250);
+}
+
+// ------------------------------------------------------------------ the trip
+const globe = new Globe($("globe"));
+let engine: Engine | null = null, run: Run | null = null, receipts: Receipt[] = [];
+let ledger = 0, ledgerAt = 0, sending = false, booked: { to: number; quote: bigint } | null = null, focus: number | null = null, flat = false, landed = -1, legFrom = 0;
+
+const elapsed = () => (run ? Math.max(0, ledger - run.start) : 0);
+/** Ledgers elapsed when a transaction sent now, or on arrival, would be applied. */
+const applies = () => (run ? Math.max(ledger + 1, run.arrives) - run.start : 0);
+const arrived = () => Boolean(run && ledger + 1 >= run.arrives);
+const here = () => run!.path.at(-1)!;
+
+function offers() {
+  const at = applies(), now = weather(run!.day, spellAt(at)), next = weather(run!.day, spellAt(at) + 1);
+  return routesFrom(here()).map((r) => {
+    const bps = now[r.ix], lands = at + r.ledgers, need = r.to === HOME ? 0 : LEDGERS_HOME[r.to];
+    return { r, bps, next: next[r.ix], lands, doomed: lands + need > LIMIT, tight: lands + need > LIMIT - 8, out: bps === STORM ? 0n : convert(run!.purse, r.from, r.to, bps) };
+  });
+}
+
+let telegram = "";
+function tell(text: string, bad = false) { if (text === telegram) return; telegram = text; $("telegram").classList.toggle("bad", bad); type($("telegram"), text); }
+
+let lastRows = "";
+function render() {
+  if (!run || run.finished) return;
+  const t = elapsed(), at = applies(), city = here(), go = arrived();
+  const moving = !go && run.path.length > 1;
+  $("purse").textContent = money(run.purse, city);
+  const worth = inPounds(run.purse, city), gain = Number(worth - 200_000_000_000n) / 2_000_000_000;
+  $("worth").textContent = city === HOME ? "Your whole fortune, in pounds" : `Worth ${money(worth, HOME, true)} at base rates, ${gain >= 0 ? "up" : "down"} ${Math.abs(gain).toFixed(1)}%`;
+  const left = LIMIT - t, turn = SPELL - (at % SPELL);
+  $("left").textContent = `${plural(Math.max(0, left), "ledger")} left. ${moving ? `Landing in ${CITIES[city].name} in ${plural(Math.max(1, run.arrives - ledger), "ledger")}.` : `Rates change in ${plural(turn, "ledger")}.`}`;
+  $("dep-title").textContent = moving ? `Next from ${CITIES[city].name}: pick now, leave on landing` : `Departures from ${CITIES[city].name}`;
+  $("trail").textContent = run.path.map((c) => CITIES[c].id).join(" ");
+
+  const list = offers(), key = JSON.stringify([city, moving, sending, booked?.to, list.map((o) => [o.bps, o.next, o.lands])]);
+  if (key !== lastRows) {
+    lastRows = key;
+    const active = (document.activeElement as HTMLElement)?.dataset?.to;
+    $("dep").replaceChildren(...list.map((o) => {
+      const li = el("li"), b = el("button", booked?.to === o.r.to ? "booked" : "") as HTMLButtonElement, storm = o.bps === STORM;
+      b.type = "button"; b.dataset.to = String(o.r.to); b.disabled = sending || o.doomed || (storm && !moving);
+      const rate = el("span", `rate ${storm || o.bps < 0 ? "poor" : "good"}`, storm ? "Closed" : percent(o.bps));
+      const info = el("small", "", `${CITIES[o.r.to].ccy} · ${plural(o.r.ledgers, "ledger")}, lands on ${o.lands}`);
+      const note = o.doomed ? el("small", "warn", "No way home in time") : el("small", o.tight ? "warn" : "", `${o.tight ? "Tight. " : ""}then ${o.next === STORM ? "closed" : percent(o.next)}`);
+      b.append(el("span", "city", CITIES[o.r.to].name), rate, info, note);
+      b.onclick = () => choose(o.r.to);
+      b.onmouseenter = b.onfocus = () => { focus = o.r.to; }; b.onmouseleave = b.onblur = () => { focus = null; };
+      li.append(b); return li;
+    }));
+    if (active) $("dep").querySelector<HTMLElement>(`[data-to="${active}"]`)?.focus();
+  }
+
+  if (!sending) {
+    if (t + (go ? 1 : 0) + LEDGERS_HOME[city] > LIMIT || (list.length > 0 && list.every((o) => o.doomed))) tell(`Stranded. Even the quickest way home from ${CITIES[city].name} lands after ledger 80. Start again and head for home sooner.`, true);
+    else if (landed !== run.path.length && go) {
+      landed = run.path.length;
+      if (run.path.length === 1) tell("Pick a city to the east. A plus means the route pays more than your money is worth, a minus means less.");
+      else if (!booked) { const best = list.filter((o) => o.bps !== STORM && !o.doomed).sort((a, b) => b.bps - a.bps)[0]; tell(`Landed in ${CITIES[city].name}. ${best ? `The best rate out right now is ${CITIES[best.r.to].name} at ${percent(best.bps)}.` : "Every route out is closed. Wait for the weather to change."}`); }
+    }
+  }
+}
+
+function choose(to: number) {
+  if (!run || sending) return;
+  const o = offers().find((x) => x.r.to === to); if (!o || o.doomed) return;
+  if (arrived()) { if (o.bps !== STORM) void hop(to, o.out); return; }
+  if (booked?.to === to) { booked = null; tell("Booking cancelled. Pick another route."); }
+  else { booked = { to, quote: o.out }; tell(o.bps === STORM ? `Booked for ${CITIES[to].name}. It's stormy there now, so you'll leave if it clears.` : `Booked for ${CITIES[to].name}. You'll leave the moment you land, unless the rate gets worse.`); }
+  render();
+}
+
+async function hop(to: number, minOut: bigint) {
+  if (!engine || !run) return;
+  const before = inPounds(run.purse, here()), from = here();
+  sending = true; booked = null; render();
+  tell(engine.live ? `Sending your money to ${CITIES[to].name}. It settles in the next ledger.` : `Leaving for ${CITIES[to].name}.`);
+  try {
+    const r = await engine.hop(to, minOut);
+    receipts.push(r); legFrom = Math.max(ledger + 1, r.run.arrives - ROUTES.find((x) => x.from === from && x.to === to)!.ledgers); run = r.run;
+    const up = inPounds(run.purse, to) >= before, p = $("purse"); p.classList.remove("up", "down"); void p.offsetWidth; p.classList.add(up ? "up" : "down");
+    sending = false;
+    if (run.finished) { void finish(); return; }
+    tell(`Off to ${CITIES[to].name} with ${money(run.purse, to)}. Choose your next stop while you travel.`);
+  } catch (e) {
+    sending = false; landed = run.path.length;
+    tell(e instanceof GameError ? e.message : "That didn't go through. Try again.", true);
+  }
+  render();
+}
+
+async function begin(live: boolean, name: string) {
+  const note = $("note"), buttons = document.querySelectorAll<HTMLButtonElement>(".go, #rehearse");
+  const say = (t: string, bad = false) => { note.textContent = t; note.classList.toggle("bad", bad); };
+  buttons.forEach((b) => { b.disabled = true; });
+  try {
+    if (live) { const c = await chain; if (!c.CONTRACT) throw new GameError("network", "The testnet contract isn't up yet. You can rehearse meanwhile."); if (!(engine instanceof c.ChainEngine)) engine = new c.ChainEngine(); }
+    else engine = new RehearsalEngine();
+    const r = await engine!.start(name, (s) => say(`${s}…`));
+    try { localStorage.setItem("eighty-ledgers.name", name); } catch { /* fine */ }
+    receipts = [r]; enter(r.run); ledger = Math.max(ledger * Number(live), r.run.start); ledgerAt = performance.now();
+    say("No wallet, no sign-up. You play with free test money.");
+  } catch (e) {
+    say(e instanceof GameError ? e.message : "Couldn't reach Stellar testnet. Try again, or rehearse meanwhile.", true); note.scrollIntoView({ block: "center" });
+  } finally { buttons.forEach((b) => { b.disabled = false; }); }
+}
+
+function enter(r: Run) {
+  run = r; landed = -1; lastRows = ""; telegram = ""; booked = null; focus = null; legFrom = r.start;
+  $("mode").textContent = engine!.live ? "Live on Stellar testnet" : "Rehearsal, not recorded";
+  if (location.hash !== "#/play") location.hash = "#/play"; else show();
+  requestAnimationFrame(() => globe.snap(scene()));
+}
+
+async function finish() {
+  const r = run!, ledgers = r.arrives - r.start, live = engine!.live;
+  $("dep").replaceChildren(); $("dep-title").textContent = "Homeward bound"; $("purse").textContent = money(r.purse, HOME); $("worth").textContent = "All back in pounds"; $("left").textContent = `London on ledger ${ledgers}.`; $("trail").textContent = r.path.map((c) => CITIES[c].id).join(" ");
+  tell(live ? "London sighted. The contract has recorded your time and your fortune." : "London sighted. Just in time for tea.");
+  homeward = performance.now();
+  await new Promise((d) => setTimeout(d, still.matches ? 300 : 3200));
+  if (run !== r) return;
+  await document.fonts.ready;
+  postcard($("postcard"), r, live);
+  const won = Number(r.purse) / 1e7, best = perfectTrip(r.day).purse, fees = receipts.reduce((s, x) => s + x.fee, 0n), swaps = r.path.length - 1;
+  $("res-title").textContent = won >= 20_000 ? `Home with ${money(r.purse, HOME, true)}` : `Home, but lighter: ${money(r.purse, HOME, true)}`;
+  const line = $("res-line"); line.textContent = live ? "Checking the board…" : "This was a rehearsal, so it isn't on the board. Ready to do it for real?";
+  const facts: [string, string][] = [["Ledgers used", `${ledgers} of 80`], ["Currency swaps", String(swaps)], ["Today's perfect trip", `£${Math.round(best).toLocaleString("en-GB")}`]];
+  if (live && receipts.length === swaps + 1) facts.push(["Network fees, all in", `${(Number(fees) / 1e7).toFixed(4)} XLM`]);
+  $("res-facts").replaceChildren(...facts.map(([k, v]) => { const d = el("div"); d.append(el("dt", "", k), el("dd", "", v)); return d; }));
+  $("res-again").textContent = live ? "Go again" : "Play it for real";
+  const hashes = receipts.filter((x) => x.hash), det = $("res-tx").parentElement as HTMLDetailsElement; det.hidden = !hashes.length; det.open = false;
+  $("res-tx-title").textContent = `See all ${hashes.length} transactions on Stellar`;
+  const { EXPLORER } = await chain;
+  $("res-tx").replaceChildren(...receipts.map((x, i) => { const li = el("li"), a = el("a", "", i ? `${CITIES[x.run.path[i - 1] ?? 0].name} to ${CITIES[x.run.path[i] ?? 0].name}` : "Left London") as HTMLAnchorElement; a.href = `${EXPLORER}/tx/${x.hash}`; a.target = "_blank"; a.rel = "noopener"; li.append(a); return li; }));
+  $<HTMLAnchorElement>("res-share").href = `https://x.com/intent/post?text=${encodeURIComponent(`I went around the world in ${ledgers} @StellarOrg ledgers and came home with ${money(r.purse, HOME, true)}. Beat that before midnight UTC.`)}&url=${encodeURIComponent("https://blockchaincali.github.io/eighty-ledgers/")}`;
+  $<HTMLDialogElement>("result").showModal();
+  if (live) {
+    try {
+      const c = await chain, rows = await c.board(r.day), i = rows.findIndex((e) => e.player === engine!.address);
+      const mine = rows[i];
+      line.textContent = i < 0 ? "Not quite enough for today's board. The top 25 stay on it." : mine.purse === r.purse ? `That puts you number ${i + 1} on today's board${rows.length > 1 ? ` of ${rows.length}` : ""}.` : `Your best today is still ${money(mine.purse, HOME, true)}, number ${i + 1} on the board.`;
+    } catch { line.textContent = "Recorded on Stellar. The board couldn't be loaded just now."; }
+  }
+}
+
+// ------------------------------------------------------------------ drawing
+let homeward = 0;
+function scene(): Scene {
+  if (!run) return { path: [HOME], progress: 1, elapsed: null };
+  const between = engine?.live ? Math.min(0.95, (performance.now() - ledgerAt) / 5200) : Math.min(0.99, (performance.now() - ledgerAt) / 5000);
+  const now = ledger + between, span = Math.max(1, run.arrives - legFrom);
+  const progress = run.finished ? Math.min(1, (performance.now() - homeward) / 3000) : arrived() && !sending && ledger >= run.arrives - 1 ? 1 : Math.max(0, Math.min(1, (now - legFrom) / span));
+  const used = run.finished ? (run.arrives - run.start) * progress + Math.min(elapsed(), run.arrives - run.start) * (1 - progress) : elapsed() + between;
+  return { path: run.path, progress, elapsed: used, arrives: run.arrives - run.start, offers: run.finished || sending ? [] : offers().map((o) => ({ ix: o.r.ix, bps: o.bps })), focus: focus ?? booked?.to ?? null, flat };
+}
+
+let last = performance.now();
+const seen = new Set<Element>();
+const io = new IntersectionObserver((es) => es.forEach((e) => (e.isIntersecting ? seen.add(e.target) : seen.delete(e.target)))); io.observe(heroGlobe.canvas); io.observe(atlas.canvas);
+function frame(t: number) {
+  const dt = Math.min(100, t - last); last = t;
+  const rim = dark.matches ? "#1b3a5c" : INK; heroGlobe.rimColor = globe.rimColor = rim;
+  if (!dragging) globe.drag = [globe.drag[0] * 0.94, globe.drag[1] * 0.94];
+  if (!$("play").hidden) globe.draw(scene(), dt);
+  else {
+    if (seen.has(heroGlobe.canvas)) {
+      const legs = tour.length - 1, cycle = still.matches ? 0.35 : (t / 2600 / legs) % 1.06, pos = Math.min(legs - 0.001, cycle * legs), i = Math.floor(pos);
+      heroGlobe.draw({ path: tour.slice(0, i + 2), progress: pos - i, elapsed: Math.min(LIMIT, cycle * LIMIT), labels: true }, dt);
+    }
+    if (seen.has(atlas.canvas)) atlas.draw({ path: chosen?.path ?? [HOME], progress: 1, elapsed: null, flat: true, labels: atlas.canvas.clientWidth > 620 }, dt);
+  }
+  requestAnimationFrame(frame);
+}
+
+// ------------------------------------------------------------------ the clock
+async function tick() {
+  try {
+    const src = run && !$("play").hidden && engine ? engine.ledger() : (await chain).latestLedger();
+    const n = await src;
+    if (n > ledger || (run && n < run.start - 1)) {
+      ledger = n; ledgerAt = performance.now();
+      const c = document.querySelector(".clock")!; c.classList.remove("tick"); void (c as HTMLElement).offsetWidth; c.classList.add("tick");
+    }
+    $("clock").textContent = engine && !engine.live && !$("play").hidden ? "Rehearsal clock" : `Ledger ${n.toLocaleString("en-GB")}`;
+  } catch { $("clock").textContent = "Testnet offline"; }
+  if (run && !run.finished && !$("play").hidden) {
+    if (booked && arrived() && !sending) {
+      const o = offers().find((x) => x.r.to === booked!.to)!, was = booked.quote;
+      if (o.bps === STORM) { booked = null; landed = run.path.length; tell(`${CITIES[o.r.to].name} is closed by a storm, so your booking was dropped. Pick again.`, true); }
+      else if (o.out < was) { booked = null; landed = run.path.length; tell(`The rate to ${CITIES[o.r.to].name} got worse while you travelled, so your booking was dropped. It's now ${percent(o.bps)}.`, true); }
+      else void hop(o.r.to, o.out);
+    }
+    render();
+  }
+  setTimeout(tick, $("play").hidden ? 4000 : engine?.live ? 1100 : 250);
+}
+
+// ------------------------------------------------------------------ moving between views
+function show() {
+  const playing = location.hash === "#/play" && run != null;
+  if (location.hash === "#/play" && !run) { history.replaceState(null, "", "#/"); }
+  $("play").hidden = !playing; $("home").hidden = playing; document.body.classList.toggle("playing", playing);
+  if (playing) { scrollTo(0, 0); render(); return; }
+  const dlg = $<HTMLDialogElement>("result"); if (dlg.open) dlg.close();
+  drawTape(); void loadBoard(); void loadPassport();
+  const part = location.hash.slice(2); if (part) document.getElementById(part)?.scrollIntoView(); 
+}
+
+const nameBox = $<HTMLInputElement>("name");
+try { nameBox.value = localStorage.getItem("eighty-ledgers.name") ?? ""; } catch { /* fine */ }
+const nameOr = () => nameBox.value.trim() || "Traveller";
+function tryLeave(live: boolean) {
+  const name = nameOr();
+  if (!validName(name)) { $("note").textContent = "Use 2 to 16 letters, numbers, spaces, - or _."; $("note").classList.add("bad"); nameBox.focus(); return; }
+  void begin(live, name);
+}
+$("leave").onsubmit = (e) => { e.preventDefault(); tryLeave(true); };
+// Fund the test account while they type, so leaving is quick.
+nameBox.addEventListener("focus", async () => { const c = await chain; if (c.CONTRACT && !engine) { const e = new c.ChainEngine(); engine = e; e.prepare().catch(() => {}); } }, { once: true });
+$("rehearse").onclick = () => tryLeave(false);
+$("again").onclick = () => tryLeave(true);
+$("quit").onclick = () => { const live = engine!.live; run = null; location.hash = "#/"; if (live) engine = null; $("note").textContent = "Back in London. Ready when you are."; };
+$("flat").onclick = () => { flat = !flat; $("flat").textContent = flat ? "Globe" : "Flat map"; };
+$("res-again").onclick = () => { $<HTMLDialogElement>("result").close(); tryLeave(true); };
+$("res-board").onclick = () => { $<HTMLDialogElement>("result").close(); run = null; location.hash = "#/board"; };
+$("res-save").onclick = () => $<HTMLCanvasElement>("postcard").toBlob((b) => { if (!b) return; const a = el("a") as HTMLAnchorElement; a.href = URL.createObjectURL(b); a.download = "eighty-ledgers.png"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); });
+$("usd").oninput = quotes;
+
+let dragging: { x: number; y: number; from: [number, number]; moved: boolean } | null = null;
+globe.canvas.onpointerdown = (e) => { dragging = { x: e.clientX, y: e.clientY, from: globe.drag, moved: false }; globe.canvas.setPointerCapture(e.pointerId); };
+globe.canvas.onpointermove = (e) => {
+  if (dragging) { const dx = e.clientX - dragging.x, dy = e.clientY - dragging.y; if (Math.hypot(dx, dy) > 5) dragging.moved = true; if (dragging.moved && !flat) globe.drag = [dragging.from[0] - dx * 0.35, Math.max(-50, Math.min(50, dragging.from[1] + dy * 0.35))]; return; }
+  const r = globe.canvas.getBoundingClientRect(), c = globe.cityAt(e.clientX - r.left, e.clientY - r.top);
+  focus = c != null && run && !run.finished && offers().some((o) => o.r.to === c) ? c : null; globe.canvas.style.cursor = focus != null ? "pointer" : "";
+};
+globe.canvas.onpointerup = (e) => { const d = dragging; dragging = null; if (d && !d.moved) { const r = globe.canvas.getBoundingClientRect(), c = globe.cityAt(e.clientX - r.left, e.clientY - r.top); if (c != null) choose(c); } };
+globe.canvas.onpointercancel = () => { dragging = null; };
+
+addEventListener("hashchange", show); addEventListener("resize", drawTape);
+document.fonts.ready.then(drawTape);
+show(); quotes(); requestAnimationFrame(frame); void tick();
+const lines = wires(); let line = 0; type($("wire"), lines[0]); setInterval(() => { if (!$("home").hidden) type($("wire"), lines[++line % lines.length]); }, 6500);
+
+// Pick up a trip that was under way when the page was closed.
+void chain.then(async (c) => {
+  $<HTMLAnchorElement>("contract-link").href = `${c.EXPLORER}/contract/${c.CONTRACT}`;
+  if (!c.CONTRACT || !c.savedPlayer()) return;
+  const e = new c.ChainEngine(), [r, now] = await Promise.all([e.resume(), e.ledger()]);
+  if (!r || r.finished || run || now - r.start + LEDGERS_HOME[r.path.at(-1)!] > LIMIT) return;
+  engine = e; ledger = now; ledgerAt = performance.now(); receipts = []; enter(r);
+}).catch(() => {});

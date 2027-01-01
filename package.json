@@ -1,0 +1,40 @@
+{
+  "name": "eighty-ledgers",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Around the world in 80 Stellar ledgers: a seven-minute currency race refereed by a Soroban contract.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "start": "vite --port 5180 --open",
+    "dev": "vite --port 5180",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 5180",
+    "test": "vitest run",
+    "test:contract": "cd contracts && cargo test",
+    "gen:world": "node scripts/gen-world.mjs",
+    "bot": "node scripts/bot.mjs",
+    "deploy:contract": "node scripts/deploy.mjs"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^6.0.2",
+    "@fontsource/alfa-slab-one": "^6.0.2",
+    "@fontsource/spline-sans-mono": "^6.0.2",
+    "@noble/hashes": "^2.5.1",
+    "@stellar/stellar-sdk": "^17.5.0",
+    "d3-geo": "^3.1.2",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
+  },
+  "devDependencies": {
+    "@types/d3-geo": "^3.1.1",
+    "@types/node": "^26.6.12",
+    "@types/topojson-client": "^3.1.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
